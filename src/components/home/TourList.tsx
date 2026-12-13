@@ -16,7 +16,7 @@ export async function TourList() {
           <Sparkles className="size-6" aria-hidden />
         </span>
         <h2 className="mt-4 text-lg font-semibold">Aún no hay proyectos</h2>
-        <p className="mt-1 text-sm text-slate-500">Crea tu primer tour con fotos o con un escaneo 3D.</p>
+        <p className="mt-1 text-sm text-slate-500">Crea tu primer tour subiendo fotos de la casa.</p>
         <LinkButton href="/tours/new" className="mt-6">
           <Plus className="size-4" aria-hidden /> Nuevo proyecto
         </LinkButton>

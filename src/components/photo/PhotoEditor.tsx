@@ -6,7 +6,6 @@ import { ArrowLeft, Check, Eye, Image as ImageIcon, Info, Map as MapIcon, MouseP
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { ModeBadge } from "@/components/ui/ModeBadge";
 import { fileUrl } from "@/lib/fileUrl";
 import { screenToImage } from "@/lib/imageCoords";
 import type { InfoHotspot, NavLink, Room, Tour } from "@/lib/types";
@@ -457,7 +456,6 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <h1 className="text-xl font-semibold tracking-tight text-slate-900">{initialTour.title}</h1>
-            <ModeBadge mode={initialTour.mode} />
           </div>
 
           <div className="flex items-center gap-2">

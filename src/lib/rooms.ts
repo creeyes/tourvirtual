@@ -1,4 +1,5 @@
 // Solo servidor: CRUD de estancias (Room) y flechas de paso (NavLink).
+import { Prisma } from "@prisma/client";
 import { db } from "./db";
 import type {
   BulkUpdateRoomsInput,
@@ -81,6 +82,11 @@ export async function createEmptyRoom(slug: string, input: CreateRoomInput): Pro
   return toRoom(room);
 }
 
+function jsonOrNull<T>(value: T | null | undefined): Prisma.InputJsonValue | typeof Prisma.DbNull | undefined {
+  if (value === undefined) return undefined;
+  return value === null ? Prisma.DbNull : (value as Prisma.InputJsonValue);
+}
+
 export async function updateRoom(slug: string, roomId: string, input: UpdateRoomInput): Promise<Room | null> {
   const tour = await findTourId(slug);
   if (!tour) return null;
@@ -97,6 +103,7 @@ export async function updateRoom(slug: string, roomId: string, input: UpdateRoom
       planY: input.planY,
       narrationText: input.narrationText,
       autopilotNote: input.autopilotNote,
+      polygon: jsonOrNull(input.polygon),
     },
     include: { linksFrom: true, hotspots: true },
   });
@@ -126,6 +133,7 @@ export async function bulkUpdateRooms(slug: string, input: BulkUpdateRoomsInput)
           planY: r.planY,
           narrationText: r.narrationText,
           autopilotNote: r.autopilotNote,
+          polygon: jsonOrNull(r.polygon),
         },
       }),
     ),

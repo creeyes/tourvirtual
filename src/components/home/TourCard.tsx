@@ -6,7 +6,6 @@ import { useState } from "react";
 import { Eye, House, Pencil, Trash2 } from "lucide-react";
 import { buttonClass } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { ModeBadge } from "@/components/ui/ModeBadge";
 import { fileUrl } from "@/lib/fileUrl";
 import type { TourSummary } from "@/lib/types";
 import Link from "next/link";
@@ -54,7 +53,6 @@ export function TourCard({ tour }: { tour: TourSummary }) {
     <article className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm transition-shadow hover:shadow-md">
       <Link href={`/editor/${tour.slug}`} className="relative block aspect-[16/10] bg-slate-50" aria-label={`Editar ${tour.title}`}>
         <Cover tour={tour} />
-        <ModeBadge mode={tour.mode} className="absolute left-3 top-3 shadow-sm" />
       </Link>
       <div className="p-4">
         <h2 className="truncate text-base font-semibold text-slate-900" title={tour.title}>

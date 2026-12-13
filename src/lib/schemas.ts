@@ -29,7 +29,7 @@ const titleSchema = z.string().trim().min(1, "El título es obligatorio").max(12
 /** POST /api/tours */
 export const createTourSchema = z.object({
   title: titleSchema,
-  mode: tourModeSchema,
+  mode: tourModeSchema.default("PHOTOS"),
 });
 export type CreateTourInput = z.infer<typeof createTourSchema>;
 
@@ -76,6 +76,7 @@ export const updateRoomSchema = z
     planY: percent.nullable(),
     narrationText: z.string().trim().max(2000).nullable(),
     autopilotNote: z.string().trim().max(300).nullable(),
+    polygon: polygonSchema.nullable(),
   })
   .partial()
   .strict()
@@ -93,6 +94,7 @@ export const bulkUpdateRoomsSchema = z.object({
         planY: percent.nullable().optional(),
         narrationText: z.string().trim().max(2000).nullable().optional(),
         autopilotNote: z.string().trim().max(300).nullable().optional(),
+        polygon: polygonSchema.nullable().optional(),
       }),
     )
     .min(1),

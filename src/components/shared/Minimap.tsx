@@ -4,7 +4,6 @@ import Image from "next/image";
 import { useState } from "react";
 import { Map as MapIcon, X } from "lucide-react";
 import { fileUrl } from "@/lib/fileUrl";
-import { screenToImage } from "@/lib/imageCoords";
 
 export interface MinimapRoom {
   id: string;
@@ -13,35 +12,18 @@ export interface MinimapRoom {
   y: number;
 }
 
-/** Posición y orientación de la cámara en el plano (% 0–100, yaw en radianes) para modo 3D (Fase 6). */
-export interface MinimapCameraPose {
-  x: number;
-  y: number;
-  yaw: number;
-}
-
 interface MinimapProps {
   floorplanPath: string | null;
   rooms: MinimapRoom[];
   currentRoomId?: string | null;
-  cameraPose?: MinimapCameraPose | null;
   onSelectRoom?: (roomId: string) => void;
-  onPlanClick?: (x: number, y: number) => void;
 }
 
 /**
- * Minimapa colapsable compartido entre FOTOS y 3D.
- * Ubicado arriba a la derecha (bajo los controles) para no solaparse nunca con la tira inferior.
+ * Minimapa colapsable ubicado arriba a la derecha para no solaparse nunca con la tira inferior.
  * Plegado por defecto en móvil (< 640px) y desplegado en PC.
  */
-export function Minimap({
-  floorplanPath,
-  rooms,
-  currentRoomId,
-  cameraPose,
-  onSelectRoom,
-  onPlanClick,
-}: MinimapProps) {
+export function Minimap({ floorplanPath, rooms, currentRoomId, onSelectRoom }: MinimapProps) {
   const [openDesktop, setOpenDesktop] = useState(true);
   const [openMobile, setOpenMobile] = useState(false);
 
@@ -50,16 +32,7 @@ export function Minimap({
   function renderPlanContent() {
     if (!floorplanPath) return null;
     return (
-      <div
-        onClick={(e) => {
-          if (!onPlanClick) return;
-          const img = e.currentTarget.querySelector("img");
-          if (!img) return;
-          const pt = screenToImage({ x: e.clientX, y: e.clientY }, img.getBoundingClientRect());
-          if (pt) onPlanClick(pt.x, pt.y);
-        }}
-        className="relative overflow-hidden rounded-xl bg-white"
-      >
+      <div className="relative overflow-hidden rounded-xl bg-white">
         <Image
           src={fileUrl(floorplanPath)}
           alt="Plano de la casa"
@@ -79,16 +52,11 @@ export function Minimap({
               title={room.name}
               aria-label={`Ir a ${room.name}`}
               aria-current={active ? "location" : undefined}
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelectRoom?.(room.id);
-              }}
+              onClick={() => onSelectRoom?.(room.id)}
               style={{ left: `${room.x}%`, top: `${room.y}%` }}
               className="group absolute grid size-8 -translate-x-1/2 -translate-y-1/2 place-items-center focus-visible:outline-none"
             >
-              {active && (
-                <span className="absolute size-6 animate-ping rounded-full bg-brand-500/50" aria-hidden />
-              )}
+              {active && <span className="absolute size-6 animate-ping rounded-full bg-brand-500/50" aria-hidden />}
               <span
                 className={`relative block rounded-full border-2 border-white shadow transition-transform group-hover:scale-125 ${
                   active ? "size-3.5 bg-brand-600" : "size-3 bg-slate-700 hover:bg-brand-500"
@@ -97,20 +65,6 @@ export function Minimap({
             </button>
           );
         })}
-
-        {cameraPose && (
-          <div
-            style={{
-              left: `${cameraPose.x}%`,
-              top: `${cameraPose.y}%`,
-              transform: `translate(-50%, -50%) rotate(${cameraPose.yaw}rad)`,
-            }}
-            className="pointer-events-none absolute"
-            aria-hidden
-          >
-            <div className="size-3 rounded-full border-2 border-white bg-brand-600 shadow" />
-          </div>
-        )}
       </div>
     );
   }

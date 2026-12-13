@@ -498,9 +498,9 @@ Leyenda: ⬜ pendiente · 🔄 en curso · ✅ hecho · 🟢 validado por Christ
 | 2 · 📷 Editor de fotos + «caminar» | ✅ | 🟢 |
 | 3 · 📷 Puntos de info + plano/minimapa | ✅ | 🟢 |
 | 4 · Voz IA + Autopilot de fotos | ✅ | 🟢 |
-| 5 · 🎥 Visor 3D caminando | ✅ | 🟢 |
-| 6 · 🎥 Calibración + límites + minimapa 3D | ⬜ | ⬜ |
-| 7 · 🎥 Info 3D + voz por zonas + Autopilot 3D | ⬜ | ⬜ |
+| 5 · 🎥 Visor 3D caminando | ⬜ _(aparcado)_ | — |
+| 6 · 🎥 Calibración + límites + minimapa 3D | ⬜ _(aparcado)_ | — |
+| 7 · 🎥 Info 3D + voz por zonas + Autopilot 3D | ⬜ _(aparcado)_ | — |
 | 8 · Pulido final | ⬜ | ⬜ |
 
 ### Tareas de la fase actual
@@ -540,6 +540,10 @@ _(el agente apunta aquí las preguntas antes de empezar cada fase, y las respues
 - Archivo de prueba → generar un `.ply` 3D de prueba sintético (habitación con paredes, suelo, muebles y puerta) en `sample-photos/` y cargarlo en un tour demo 3D para probar al instante.
 - PC sin Pointer Lock → permitir también arrastrar el ratón para mirar además del clic para Pointer Lock + WASD.
 - FPS → pastilla discreta en esquina del visor 3D.
+
+**Fase 6** (respondidas: «ok»)
+- Vista cenital automática → botón «Generar plano desde 3D» en el editor (guarda `floorplanPath` + `planCalibration` exacta) y fallback cenital en memoria en el visor si no hay plano.
+- Demo 3D → pre-configurar en **Salón Demo 3D** la calibración, el polígono navegable y 2 zonas de estancia.
 
 ### Historial
 
@@ -618,6 +622,21 @@ _(decisiones tomadas, problemas encontrados, comandos útiles, versiones de libr
   - Carga estrictamente cliente mediante `src/components/splat/SplatDynamic.tsx` (`next/dynamic(..., { ssr: false })`).
   - `WalkControls` prealoca todos los `Vector3`, `Raycaster` y `Plane` (cero allocations por frame), bloquea la cámara a `eyeHeight`, soporta Pointer Lock + arrastre en PC, `nipplejs` + arrastre en móvil, teletransporte doble clic/toque (lerp 0,6 s) y oculta el botón de giroscopio si no hay HTTPS (`window.isSecureContext`).
   - Generado `sample-photos/habitacion-demo-3d.ply` (7 563 splats, 414 KB) y cargado en **Salón Demo 3D** (`/tour/salon-demo-3d`) para probar el recorrido 3D al instante.
+
+**Fase 6 (2026-12-13)**
+- **Sin dependencias nuevas**.
+- **Decisiones**:
+  - `calibrate.ts` precalcula la transformación de semejanza 2D (`buildPlanTransform`) fuera del bucle y ofrece `worldToPlanInto` sin allocations + `worldYawToPlanAngle` para orientar el cono en el minimapa.
+  - `bounds.ts` resuelve la colisión `pointInPolygon` en XZ con deslizamiento por el borde más cercano (`resolveWalkableMove`, cero allocations) y detecta la estancia actual (`findRoomAtXZ`).
+  - `SplatScene.captureTopDownPlan()` renderiza una vista cenital ortográfica offscreen (640×640, una sola vez) y devuelve imagen + calibración exacta; usada en el botón «Vista cenital» del editor y como fallback en memoria en el visor si no hay plano subido.
+  - `Minimap.tsx` ahora dibuja punto + cono de dirección SVG y admite `floorplanDataUrl` y `onPlanClick` para teletransporte (validado contra `walkable`).
+  - Pre-configurado **Salón Demo 3D** con `walkable` (±2,6 m) y 2 zonas (`Zona puerta` y `Zona sofá y ventanal`).
+
+**Limpieza 3D (2026-12-13)**
+- Christian decidió retirar el modo Vídeo/3D por ahora y centrarse 100% en el modo **📷 FOTOS**.
+- Eliminada toda la carpeta `src/components/splat/`, `ModeCard.tsx`, `ModeBadge.tsx`, `UnderConstruction.tsx`, el tour demo 3D y `sample-photos/habitacion-demo-3d.ply`.
+- Desinstaladas las dependencias 3D (`three`, `@types/three`, `@sparkjsdev/spark`, `nipplejs`).
+- Simplificados `/tours/new`, Home, `/editor/[slug]`, `/tour/[slug]`, `Minimap.tsx` y `POST /api/tours/[slug]/upload` para trabajar directamente con fotos. El esquema Prisma se mantiene sin romper migraciones ni datos existentes (**Dúplex Demo IA con Jardín** intacto).
 
 ---
 

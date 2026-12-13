@@ -9,8 +9,7 @@ import { deleteStorageFile, resolveStoragePath, saveTourStream } from "@/lib/sto
 
 type Ctx = { params: Promise<{ slug: string }> };
 
-const UPLOAD_TYPES = new Set(["photo", "plan", "hotspot", "splat"]);
-const SPLAT_EXTS = new Set(["spz", "ply", "splat", "ksplat", "sog"]);
+const UPLOAD_TYPES = new Set(["photo", "plan", "hotspot"]);
 
 /**
  * POST /api/tours/[slug]/upload?type=photo|plan|hotspot&filename=...
@@ -23,7 +22,7 @@ export async function POST(request: Request, ctx: Ctx): Promise<Response> {
   const url = new URL(request.url);
   const uploadType = url.searchParams.get("type") ?? "photo";
   if (!UPLOAD_TYPES.has(uploadType)) {
-    return jsonError(400, "Tipo de subida no soportado en esta fase");
+    return jsonError(400, "Tipo de subida no soportado");
   }
 
   if (!request.body) {
@@ -32,16 +31,13 @@ export async function POST(request: Request, ctx: Ctx): Promise<Response> {
 
   const tour = await db.tour.findUnique({
     where: { slug },
-    select: { id: true, mode: true, floorplanPath: true, splatPath: true, _count: { select: { rooms: true } } },
+    select: { id: true, floorplanPath: true, _count: { select: { rooms: true } } },
   });
   if (!tour) return jsonError(404, "Tour no encontrado");
 
   const fileId = randomUUID().slice(0, 12);
 
   if (uploadType === "photo") {
-    if (tour.mode !== "PHOTOS") {
-      return jsonError(400, "Este tour no es de modo FOTOS");
-    }
     const tempRel = await saveTourStream(slug, "photos", `tmp-${fileId}.bin`, request.body);
     const tempAbs = resolveStoragePath(tempRel.split("/"));
 
@@ -78,25 +74,6 @@ export async function POST(request: Request, ctx: Ctx): Promise<Response> {
       await deleteStorageFile(tour.floorplanPath);
     }
     return Response.json({ floorplanPath }, { status: 201 });
-  }
-
-  if (uploadType === "splat") {
-    if (tour.mode !== "SPLAT") {
-      return jsonError(400, "Este tour no es de modo VÍDEO 3D");
-    }
-    const rawName = url.searchParams.get("filename") ?? request.headers.get("x-file-name") ?? "scene.spz";
-    const dot = rawName.lastIndexOf(".");
-    const ext = dot >= 0 ? rawName.slice(dot + 1).toLowerCase() : "";
-    if (!SPLAT_EXTS.has(ext)) {
-      return jsonError(400, "Formato 3D no soportado. Usa .spz, .ply, .splat, .ksplat o .sog");
-    }
-
-    const splatPath = await saveTourStream(slug, "splat", `${fileId}.${ext}`, request.body);
-    await db.tour.update({ where: { id: tour.id }, data: { splatPath } });
-    if (tour.splatPath && tour.splatPath !== splatPath) {
-      await deleteStorageFile(tour.splatPath);
-    }
-    return Response.json({ splatPath }, { status: 201 });
   }
 
   // uploadType === "hotspot"
