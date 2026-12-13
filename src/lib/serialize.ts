@@ -37,7 +37,7 @@ export function toTourSummary(t: DbTour): TourSummary {
   };
 }
 
-function toNavLink(l: DbNavLink): NavLink {
+export function toNavLink(l: DbNavLink): NavLink {
   return { id: l.id, fromRoomId: l.fromRoomId, toRoomId: l.toRoomId, x: l.x, y: l.y, arrow: l.arrow, label: l.label };
 }
 
@@ -58,7 +58,7 @@ function toHotspot(h: DbHotspot): InfoHotspot {
 
 type DbRoomFull = DbRoom & { linksFrom: DbNavLink[]; hotspots: DbHotspot[] };
 
-function toRoom(r: DbRoomFull): Room {
+export function toRoom(r: DbRoomFull): Room {
   return {
     id: r.id,
     tourId: r.tourId,

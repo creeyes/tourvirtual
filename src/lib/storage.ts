@@ -83,6 +83,13 @@ export async function saveTourStream(
   return relative;
 }
 
+/** Borra un archivo individual dentro de storage/ (no falla si no existe). */
+export async function deleteStorageFile(relativePath: string | null | undefined): Promise<void> {
+  if (!relativePath) return;
+  const absolute = resolveStoragePath(relativePath.split("/"));
+  await rm(absolute, { force: true });
+}
+
 /** Borra la carpeta entera de un tour (no falla si no existe). */
 export async function deleteTourDir(slug: string): Promise<void> {
   await rm(tourDir(slug), { recursive: true, force: true });

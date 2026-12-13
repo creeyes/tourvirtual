@@ -58,3 +58,73 @@ export const slugParamSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).ma
 
 /** Usado en fases siguientes (flechas / puntos sobre la foto). */
 export const photoPointSchema = z.object({ x: percent, y: percent });
+
+export const roomNameSchema = z.string().trim().min(1, "El nombre es obligatorio").max(80, "Máximo 80 caracteres");
+
+/** POST /api/tours/[slug]/rooms */
+export const createRoomSchema = z.object({
+  name: roomNameSchema,
+  order: z.number().int().min(0).optional(),
+});
+
+/** PATCH /api/tours/[slug]/rooms/[id] */
+export const updateRoomSchema = z
+  .object({
+    name: roomNameSchema,
+    order: z.number().int().min(0),
+  })
+  .partial()
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, { message: "No hay cambios" });
+
+/** PATCH /api/tours/[slug]/rooms (guardado en lote de nombres y orden) */
+export const bulkUpdateRoomsSchema = z.object({
+  rooms: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        name: roomNameSchema,
+        order: z.number().int().min(0),
+      }),
+    )
+    .min(1),
+});
+
+/** POST /api/tours/[slug]/links */
+export const createLinkSchema = z
+  .object({
+    fromRoomId: z.string().min(1),
+    toRoomId: z.string().min(1),
+    x: percent,
+    y: percent,
+    arrow: arrowSchema.default("STRAIGHT"),
+    label: z.string().trim().max(60).nullable().optional(),
+  })
+  .refine((data) => data.fromRoomId !== data.toRoomId, {
+    message: "La estancia de destino debe ser distinta",
+  });
+
+/** PATCH /api/tours/[slug]/links/[id] */
+export const updateLinkSchema = z
+  .object({
+    toRoomId: z.string().min(1),
+    x: percent,
+    y: percent,
+    arrow: arrowSchema,
+    label: z.string().trim().max(60).nullable(),
+  })
+  .partial()
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, { message: "No hay cambios" });
+
+/** PUT /api/tours/[slug]/links (reemplaza las flechas del tour de forma atómica al pulsar Guardar) */
+export const syncLinksSchema = z.object({
+  links: z.array(createLinkSchema),
+});
+
+export type CreateRoomInput = z.infer<typeof createRoomSchema>;
+export type UpdateRoomInput = z.infer<typeof updateRoomSchema>;
+export type BulkUpdateRoomsInput = z.infer<typeof bulkUpdateRoomsSchema>;
+export type CreateLinkInput = z.infer<typeof createLinkSchema>;
+export type UpdateLinkInput = z.infer<typeof updateLinkSchema>;
+export type SyncLinksInput = z.infer<typeof syncLinksSchema>;

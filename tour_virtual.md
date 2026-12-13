@@ -495,7 +495,7 @@ Leyenda: ⬜ pendiente · 🔄 en curso · ✅ hecho · 🟢 validado por Christ
 | Fase | Estado | Validada |
 |---|---|---|
 | 1 · Base + elección de modo | ✅ | 🟢 |
-| 2 · 📷 Editor de fotos + «caminar» | ⬜ | ⬜ |
+| 2 · 📷 Editor de fotos + «caminar» | ✅ | 🟢 |
 | 3 · 📷 Puntos de info + plano/minimapa | ⬜ | ⬜ |
 | 4 · Voz IA + Autopilot de fotos | ⬜ | ⬜ |
 | 5 · 🎥 Visor 3D caminando | ⬜ | ⬜ |
@@ -520,11 +520,18 @@ _(el agente apunta aquí las preguntas antes de empezar cada fase, y las respues
 - PATCH → solo campos editables (`title`, `autopilotSeconds`, `voiceEnabled`…); `mode` y `slug` inmutables.
 - Puerto 3000 y npm.
 
+**Fase 2** (respondidas: «sí a todo, las fotos con IA también»)
+- Portada automática → la primera foto pasa a ser `coverPath` (si se borra, pasa a la siguiente).
+- Nombre inicial → nombre de archivo limpio, o «Estancia N» si es un código tipo `IMG_1234`.
+- Guardado → subidas de fotos al momento; renombrar, reordenar y flechas con estado «Cambios sin guardar» + botón Guardar.
+- Fotos de prueba → 4 fotos coherentes de un piso generadas con IA en `sample-photos/` (ignorada en git).
+
 ### Historial
 
 _(resumen de las tareas de cada fase cerrada, con la fecha y el commit)_
 
 - **2026-12-13 · Fase 1 · Base del proyecto y elección de modo**: Scaffold Next.js 16.5 + TS strict + Tailwind + Lucide + Prisma 6/SQLite + Zod; esquema completo y migración `init`; `lib/` (`db`, `storage`, `schemas`, `types`, `imageCoords`, `slug`, `tours`, `serialize`, `mime`, `range`, `fileUrl`, `http`); API `/api/tours`, `/api/tours/[slug]` y `/api/files/[...path]` con Range; Home, `/tours/new` con 2 tarjetas de modo y stubs `/editor/[slug]` y `/tour/[slug]`; `scripts/dev.mjs` con `-H 0.0.0.0` + IP local + `allowedDevOrigins`. Commit: `Fase 1 · Base del proyecto y elección de modo`.
+- **2026-12-13 · Fase 2 · 📷 Editor de fotos + caminar**: `sharp@0.35.6` (`lib/imageProcess.ts`) con EXIF, máx. 2560 px, WebP y miniatura; subida en streaming (`/api/tours/[slug]/upload`, sin `formData()`); CRUD de estancias y flechas (`/rooms`, `/links`) con portada automática; `PhotoEditor` (subida múltiple, renombrar, reordenar arrastrando, colocar/arrastrar/borrar flechas con `screenToImage`, botón Guardar y Previsualizar); `PhotoViewer` (contenedor con `aspect-ratio` exacto, cover + pan + zoom, centrado en flecha principal, pistas en borde, transición «caminar» 550 ms, precarga y `RoomStrip`). Commit: `Fase 2 · Editor de fotos + caminar`.
 
 ### Notas del agente
 
@@ -555,6 +562,15 @@ _(decisiones tomadas, problemas encontrados, comandos útiles, versiones de libr
   - `npm run lint` → `eslint .`.
   - `npm run db:migrate` → `prisma migrate dev`.
   - `npm run db:studio` → visor visual de SQLite.
+
+**Fase 2 (2026-12-13)**
+- **Dependencia nueva**: `sharp@0.35.6` (orientación EXIF `.rotate()`, redimensión máx. 2560 px sin agrandar, WebP calidad 84, miniatura 480×320 WebP calidad 76).
+- **Decisiones**:
+  - Subida en streaming (`POST /api/tours/[slug]/upload?type=photo&filename=...`) leyendo `request.body` a un archivo temporal en `storage/tours/<slug>/photos/` y procesándolo con `sharp` sin usar `formData()`.
+  - Al crear la primera estancia con foto, se asigna automáticamente `coverPath` en el tour; al borrar esa estancia se eliminan foto+miniatura de disco y se reasigna `coverPath` a la siguiente estancia disponible.
+  - En `PhotoEditor`, la imagen se renderiza con sus dimensiones intrínsecas (`w-auto h-auto max-h-[68vh] max-w-full`) dentro de un `div` `inline-block` para evitar cualquier *letterboxing* y garantizar que `imgRef.getBoundingClientRect()` coincida exactamente con los porcentajes `(x%, y%)` de las flechas.
+  - En `PhotoViewer`, el contenedor de la foto tiene el tamaño exacto `cover` calculado desde `photoWidth / photoHeight` y el viewport medido con `ResizeObserver`. Pan, zoom, encuadre inicial en la flecha principal y la transición «caminar» (`transform-origin` en `(x%, y%)`, escala `1 → 1.6` + crossfade + asentamiento `1.08 → 1` en 550 ms) mueven ese contenedor entero usando solo `transform`/`opacity`. Las pistas en el borde usan `imageToScreen` de `lib/imageCoords.ts`.
+  - Se generaron 4 fotos coherentes de prueba con IA en `sample-photos/` (añadida a `.gitignore`) y se dejó pre-cargado el proyecto de demo `Piso Demo IA` (`/tour/piso-demo-ia`) para probar al instante.
 
 ---
 
