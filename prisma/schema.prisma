@@ -1,0 +1,96 @@
+// Modelo de datos — ver sección 5 de tour_virtual.md
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum TourMode {
+  PHOTOS
+  SPLAT
+}
+
+enum Arrow {
+  STRAIGHT
+  LEFT
+  RIGHT
+  UP
+  DOWN
+}
+
+model Tour {
+  id               String        @id @default(cuid())
+  slug             String        @unique
+  title            String
+  mode             TourMode // se elige al crear y no cambia
+  coverPath        String?
+  floorplanPath    String? // imagen del plano
+  autopilotSeconds Int           @default(5) // segundos por estancia
+  voiceEnabled     Boolean       @default(true)
+  // ---- solo modo SPLAT ----
+  splatPath        String? // .spz recomendado
+  transform        Json? // {position, quaternion, scale} si no se niveló en SuperSplat
+  planCalibration  Json? // 2 pares {px:[x,y], world:[x,z]}
+  eyeHeight        Float         @default(1.6)
+  walkable         Json? // polígono [[x,z], ...]
+  spawn            Json? // {pos:[x,y,z], yaw}
+  rooms            Room[]
+  hotspots         InfoHotspot[]
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+}
+
+model Room {
+  id                 String        @id @default(cuid())
+  tour               Tour          @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  tourId             String
+  name               String
+  order              Int           @default(0)
+  narrationText      String?
+  narrationAudioPath String? // MP3 generado por TTS
+  autopilotNote      String? // texto de la tarjeta en el Autopilot
+  planX              Float? // FOTOS: marcador en el plano (% 0–100)
+  planY              Float?
+  // ---- modo FOTOS ----
+  photoPath          String? // WebP procesado con sharp
+  photoWidth         Int? // tamaño real de la foto procesada
+  photoHeight        Int?
+  thumbPath          String? // miniatura para la tira
+  linksFrom          NavLink[]     @relation("from")
+  linksTo            NavLink[]     @relation("to")
+  // ---- modo SPLAT ----
+  polygon            Json? // [[x,z], ...] zona de la estancia
+  viewpoint          Json? // {pos:[x,y,z], yaw, pitch}: parada del Autopilot
+  hotspots           InfoHotspot[]
+}
+
+model NavLink {
+  id         String  @id @default(cuid())
+  from       Room    @relation("from", fields: [fromRoomId], references: [id], onDelete: Cascade)
+  fromRoomId String
+  to         Room    @relation("to", fields: [toRoomId], references: [id], onDelete: Cascade)
+  toRoomId   String
+  x          Float // % sobre la foto
+  y          Float
+  arrow      Arrow   @default(STRAIGHT)
+  label      String?
+}
+
+model InfoHotspot {
+  id        String  @id @default(cuid())
+  tour      Tour    @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  tourId    String
+  room      Room?   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  roomId    String? // FOTOS: obligatorio (foto en la que está)
+  title     String
+  body      String?
+  imagePath String?
+  icon      String  @default("info")
+  x         Float? // FOTOS: % sobre la foto
+  y         Float?
+  position  Json? // SPLAT: [x, y, z]
+}
