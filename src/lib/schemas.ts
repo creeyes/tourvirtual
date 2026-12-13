@@ -74,12 +74,14 @@ export const updateRoomSchema = z
     order: z.number().int().min(0),
     planX: percent.nullable(),
     planY: percent.nullable(),
+    narrationText: z.string().trim().max(2000).nullable(),
+    autopilotNote: z.string().trim().max(300).nullable(),
   })
   .partial()
   .strict()
   .refine((data) => Object.keys(data).length > 0, { message: "No hay cambios" });
 
-/** PATCH /api/tours/[slug]/rooms (guardado en lote de nombres, orden y posición en el plano) */
+/** PATCH /api/tours/[slug]/rooms (guardado en lote de nombres, orden, plano y narración) */
 export const bulkUpdateRoomsSchema = z.object({
   rooms: z
     .array(
@@ -89,6 +91,8 @@ export const bulkUpdateRoomsSchema = z.object({
         order: z.number().int().min(0),
         planX: percent.nullable().optional(),
         planY: percent.nullable().optional(),
+        narrationText: z.string().trim().max(2000).nullable().optional(),
+        autopilotNote: z.string().trim().max(300).nullable().optional(),
       }),
     )
     .min(1),

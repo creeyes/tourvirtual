@@ -497,7 +497,7 @@ Leyenda: ⬜ pendiente · 🔄 en curso · ✅ hecho · 🟢 validado por Christ
 | 1 · Base + elección de modo | ✅ | 🟢 |
 | 2 · 📷 Editor de fotos + «caminar» | ✅ | 🟢 |
 | 3 · 📷 Puntos de info + plano/minimapa | ✅ | 🟢 |
-| 4 · Voz IA + Autopilot de fotos | ⬜ | ⬜ |
+| 4 · Voz IA + Autopilot de fotos | ✅ | 🟢 |
 | 5 · 🎥 Visor 3D caminando | ⬜ | ⬜ |
 | 6 · 🎥 Calibración + límites + minimapa 3D | ⬜ | ⬜ |
 | 7 · 🎥 Info 3D + voz por zonas + Autopilot 3D | ⬜ | ⬜ |
@@ -531,6 +531,11 @@ _(el agente apunta aquí las preguntas antes de empezar cada fase, y las respues
 - Icono de puntos de info → «i» limpio y uniforme.
 - Demo → generar plano en planta con IA y cargarlo en `Piso Demo IA` junto a 2 puntos de info de ejemplo.
 
+**Fase 4** (respondidas: «dale a todo recomendado + API key de OpenAI en `.env.local`»)
+- Proveedor TTS → soporte automático para OpenAI (`gpt-4o-mini-tts`, voz `coral`) y ElevenLabs (`eleven_multilingual_v2`), con fallback Web Speech `es-ES` gratis.
+- API key de OpenAI guardada en `.env.local` (ignorada por git).
+- Demo → añadir narraciones y notas de Autopilot en español a las 8 estancias del **Dúplex Demo IA con Jardín**.
+
 ### Historial
 
 _(resumen de las tareas de cada fase cerrada, con la fecha y el commit)_
@@ -538,6 +543,7 @@ _(resumen de las tareas de cada fase cerrada, con la fecha y el commit)_
 - **2026-12-13 · Fase 1 · Base del proyecto y elección de modo**: Scaffold Next.js 16.5 + TS strict + Tailwind + Lucide + Prisma 6/SQLite + Zod; esquema completo y migración `init`; `lib/` (`db`, `storage`, `schemas`, `types`, `imageCoords`, `slug`, `tours`, `serialize`, `mime`, `range`, `fileUrl`, `http`); API `/api/tours`, `/api/tours/[slug]` y `/api/files/[...path]` con Range; Home, `/tours/new` con 2 tarjetas de modo y stubs `/editor/[slug]` y `/tour/[slug]`; `scripts/dev.mjs` con `-H 0.0.0.0` + IP local + `allowedDevOrigins`. Commit: `Fase 1 · Base del proyecto y elección de modo`.
 - **2026-12-13 · Fase 2 · 📷 Editor de fotos + caminar**: `sharp@0.35.6` (`lib/imageProcess.ts`) con EXIF, máx. 2560 px, WebP y miniatura; subida en streaming (`/api/tours/[slug]/upload`, sin `formData()`); CRUD de estancias y flechas (`/rooms`, `/links`) con portada automática; `PhotoEditor` (subida múltiple, renombrar, reordenar arrastrando, colocar/arrastrar/borrar flechas con `screenToImage`, botón Guardar y Previsualizar); `PhotoViewer` (contenedor con `aspect-ratio` exacto, cover + pan + zoom, centrado en flecha principal, pistas en borde, transición «caminar» 550 ms, precarga y `RoomStrip`). Commit: `Fase 2 · Editor de fotos + caminar`.
 - **2026-12-13 · Fase 3 · 📷 Puntos de info + plano/minimapa**: subida en streaming de plano (`type=plan`) e imagen de punto de info (`type=hotspot`); CRUD y sincronización de `InfoHotspot` (`lib/hotspots.ts`, `/hotspots`) con limpieza de imágenes huérfanas; `planX`/`planY` en estancias; pestaña `Plano` (`FloorplanEditor`) y herramienta «Punto de info» (`HotspotMarker`, `HotspotFormPanel`) en `PhotoEditor`; visor compartido `InfoCard` (panel lateral en PC / bottom-sheet en móvil) y `Minimap` colapsable preparado para 3D. Commit: `Fase 3 · Puntos de info + plano y minimapa`.
+- **2026-12-13 · Fase 4 · Voz IA + Autopilot de fotos**: TTS en servidor (`lib/tts.ts`, `POST /api/rooms/[id]/tts`, `GET /api/tts/status`) compatible con OpenAI y ElevenLabs sin dependencias extra; `features/narrator.ts` (único `Audio` desbloqueado en primer toque para Safari iOS + Web Speech `es-ES`); `features/autopilot.ts` reutilizable para 3D; `RoomNarrationPanel` en editor; `AutopilotBar`, silencio global y Ken Burns en `PhotoViewer`. Commit: `Fase 4 · Voz IA + Autopilot de fotos`.
 
 ### Notas del agente
 
@@ -586,6 +592,15 @@ _(decisiones tomadas, problemas encontrados, comandos útiles, versiones de libr
   - `InfoCard.tsx` es responsivo y compartido (panel lateral derecho en PC, *bottom-sheet* en móvil, cierre por botón, fondo o Esc).
   - `Minimap.tsx` es compartido y preparado para Fase 6 (admite `cameraPose` y `onPlanClick` opcionales); va arriba a la derecha, desplegado en PC y plegado por defecto en móvil (`< 640px`) para no solaparse con `RoomStrip` a 390 px.
   - Generado `sample-photos/plano-piso.jpg` con IA y cargado en `Piso Demo IA` con las 4 estancias situadas y 2 puntos de información de ejemplo.
+
+**Fase 4 (2026-12-13)**
+- **Sin dependencias nuevas** (`fetch` nativo contra OpenAI / ElevenLabs).
+- **Decisiones**:
+  - `src/lib/tts.ts` detecta `OPENAI_API_KEY` (`gpt-4o-mini-tts`, voz `coral`, instrucciones de guía inmobiliario en español) o `ELEVENLABS_API_KEY` (`eleven_multilingual_v2`) en `.env.local`.
+  - `POST /api/rooms/[id]/tts` guarda el MP3 en `storage/tours/<slug>/tts/<roomId>-<hash>.mp3`, borra el MP3 anterior si existía y devuelve `narrationAudioPath`.
+  - `src/features/narrator.ts` reutiliza un único `HTMLAudioElement` desbloqueado en la primera interacción (WAV silencioso de 44 bytes para Safari iOS), usa MP3 si existe y Web Speech `es-ES` como fallback.
+  - `src/features/autopilot.ts` es independiente del modo (reutilizable en Fase 7 para 3D): espera en paralelo `autopilotSeconds` y el fin de la narración, y se pausa ante cualquier `pointerdown`/`keydown` fuera de los controles de Autopilot.
+  - Pre-generados los 8 MP3 con OpenAI TTS y notas de Autopilot en el **Dúplex Demo IA con Jardín** (`/tour/piso-demo-ia`).
 
 ---
 

@@ -16,6 +16,7 @@ import { HotspotFormPanel } from "./HotspotFormPanel";
 import { HotspotMarker } from "./HotspotMarker";
 import { LinkFormPanel } from "./LinkFormPanel";
 import { RoomListSidebar } from "./RoomListSidebar";
+import { RoomNarrationPanel } from "./RoomNarrationPanel";
 
 interface PhotoEditorProps {
   initialTour: Tour;
@@ -33,6 +34,11 @@ interface DraggingItem {
 export function PhotoEditor({ initialTour }: PhotoEditorProps) {
   const [rooms, setRooms] = useState<Room[]>(initialTour.rooms);
   const [floorplanPath, setFloorplanPath] = useState<string | null>(initialTour.floorplanPath);
+  const [autopilotSeconds, setAutopilotSeconds] = useState<number>(initialTour.autopilotSeconds);
+  const [ttsStatus, setTtsStatus] = useState<{ available: boolean; provider: "openai" | "elevenlabs" | null }>({
+    available: false,
+    provider: null,
+  });
   const [tab, setTab] = useState<EditorTab>("photos");
   const [tool, setTool] = useState<PlaceTool>("link");
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(initialTour.rooms[0]?.id ?? null);
@@ -53,6 +59,19 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
   const otherRooms = selectedRoom ? rooms.filter((r) => r.id !== selectedRoom.id) : [];
   const selectedLink = selectedRoom?.linksFrom.find((l) => l.id === selectedLinkId) ?? null;
   const selectedHotspot = selectedRoom?.hotspots.find((h) => h.id === selectedHotspotId) ?? null;
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/tts/status")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { available: boolean; provider: "openai" | "elevenlabs" | null } | null) => {
+        if (active && data) setTtsStatus(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!dirty) return;
@@ -119,6 +138,16 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
   function handleSetRoomPlanPosition(roomId: string, x: number | null, y: number | null) {
     setRooms((prev) => prev.map((r) => (r.id === roomId ? { ...r, planX: x, planY: y } : r)));
     markDirty();
+  }
+
+  function handleChangeRoomNarration(
+    roomId: string,
+    patch: Partial<Pick<Room, "narrationText" | "autopilotNote" | "narrationAudioPath">>,
+  ) {
+    setRooms((prev) => prev.map((r) => (r.id === roomId ? { ...r, ...patch } : r)));
+    if (patch.narrationText !== undefined || patch.autopilotNote !== undefined) {
+      markDirty();
+    }
   }
 
   async function handleConfirmDeleteRoom() {
@@ -315,6 +344,8 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
         order,
         planX: r.planX,
         planY: r.planY,
+        narrationText: r.narrationText,
+        autopilotNote: r.autopilotNote,
       })),
     };
     const linksPayload = {
@@ -342,6 +373,17 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
         })),
       ),
     };
+
+    const resTour = await fetch(`/api/tours/${initialTour.slug}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ autopilotSeconds }),
+    }).catch(() => null);
+    if (!resTour?.ok) {
+      setSaving(false);
+      setError("Error al guardar la configuración del Autopilot.");
+      return;
+    }
 
     if (rooms.length > 0) {
       const resRooms = await fetch(`/api/tours/${initialTour.slug}/rooms`, {
@@ -614,6 +656,17 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
                         onClose={() => setSelectedHotspotId(null)}
                       />
                     )}
+
+                    <RoomNarrationPanel
+                      room={selectedRoom}
+                      autopilotSeconds={autopilotSeconds}
+                      ttsStatus={ttsStatus}
+                      onChangeRoom={(patch) => handleChangeRoomNarration(selectedRoom.id, patch)}
+                      onChangeAutopilotSeconds={(secs) => {
+                        setAutopilotSeconds(secs);
+                        markDirty();
+                      }}
+                    />
                   </>
                 )}
               </section>

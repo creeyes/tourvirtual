@@ -24,3 +24,18 @@ dialog::backdrop {
   background: rgb(15 23 42 / 0.35);
   backdrop-filter: blur(2px);
 }
+
+@keyframes ken-burns {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.07);
+  }
+}
+
+.animate-ken-burns {
+  animation-name: ken-burns;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: forwards;
+}

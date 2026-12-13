@@ -4,10 +4,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Minus, Pencil, Plus } from "lucide-react";
+import { AutopilotBar } from "@/components/shared/AutopilotBar";
 import { InfoCard } from "@/components/shared/InfoCard";
 import { Minimap } from "@/components/shared/Minimap";
 import { RoomLabel } from "@/components/shared/RoomLabel";
 import { buttonClass, LinkButton } from "@/components/ui/Button";
+import { AutopilotController, type AutopilotStatus } from "@/features/autopilot";
+import { Narrator } from "@/features/narrator";
 import { fileUrl } from "@/lib/fileUrl";
 import { imageToScreen, type ImageRect } from "@/lib/imageCoords";
 import type { InfoHotspot, NavLink, Room, Tour } from "@/lib/types";
@@ -84,11 +87,20 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
   const [enteringScale, setEnteringScale] = useState<number>(1);
   const [smoothPan, setSmoothPan] = useState(false);
   const [activeHotspot, setActiveHotspot] = useState<InfoHotspot | null>(null);
+  const [muted, setMuted] = useState(!tour.voiceEnabled);
+  const [autopilotStatus, setAutopilotStatus] = useState<AutopilotStatus>("idle");
 
   const stageRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(null);
   const walkTimerRef = useRef<number | null>(null);
   const centeredOnceRef = useRef(false);
+  const narratorRef = useRef<Narrator | null>(null);
+  const autopilotRef = useRef<AutopilotController | null>(null);
+  const visitedRoomsRef = useRef<Set<string>>(new Set());
+  const currentRoomRef = useRef<Room | null>(null);
+  const walkToRoomRef = useRef<(target: Room, originX?: number, originY?: number, silentAuto?: boolean) => void>(
+    () => {},
+  );
 
   const currentRoom = roomsWithPhoto.find((r) => r.id === currentRoomId) ?? roomsWithPhoto[0] ?? null;
   const roomById = useMemo(() => new Map(roomsWithPhoto.map((r) => [r.id, r])), [roomsWithPhoto]);
@@ -132,7 +144,7 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
   }, []);
 
   const walkToRoom = useCallback(
-    (target: Room, originX = 50, originY = 50) => {
+    (target: Room, originX = 50, originY = 50, fromAutopilot = false) => {
       if (!currentRoom || target.id === currentRoom.id) return;
       if (walkTimerRef.current !== null) window.clearTimeout(walkTimerRef.current);
 
@@ -153,9 +165,80 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
       walkTimerRef.current = window.setTimeout(() => {
         setExiting(null);
       }, WALK_MS);
+
+      if (!fromAutopilot) {
+        narratorRef.current?.unlock();
+        if (!visitedRoomsRef.current.has(target.id)) {
+          visitedRoomsRef.current.add(target.id);
+          void narratorRef.current?.speak({
+            audioPath: target.narrationAudioPath,
+            text: target.narrationText,
+          });
+        } else {
+          narratorRef.current?.stop();
+        }
+      }
     },
     [camera, currentRoom, vp],
   );
+
+  useEffect(() => {
+    currentRoomRef.current = currentRoom;
+    walkToRoomRef.current = walkToRoom;
+  }, [currentRoom, walkToRoom]);
+
+  // Inicializar Narrator (único Audio) y AutopilotController.
+  useEffect(() => {
+    const narrator = new Narrator(!tour.voiceEnabled);
+    narratorRef.current = narrator;
+
+    const controller = new AutopilotController({
+      getRoomIds: () => roomsWithPhoto.map((r) => r.id),
+      secondsPerRoom: tour.autopilotSeconds,
+      onStatusChange: (status) => setAutopilotStatus(status),
+      onEnterRoom: async (roomId, isFirst) => {
+        const target = roomById.get(roomId);
+        if (!target) return;
+        const curr = currentRoomRef.current;
+        if (!isFirst && curr && curr.id !== target.id) {
+          const direct = curr.linksFrom.find((l) => l.toRoomId === target.id);
+          walkToRoomRef.current(target, direct?.x ?? 50, direct?.y ?? 50, true);
+        }
+        visitedRoomsRef.current.add(target.id);
+        await narrator.speak({
+          audioPath: target.narrationAudioPath,
+          text: target.narrationText,
+        });
+      },
+    });
+    autopilotRef.current = controller;
+
+    return () => {
+      controller.dispose();
+      narrator.dispose();
+      autopilotRef.current = null;
+      narratorRef.current = null;
+    };
+  }, [roomById, roomsWithPhoto, tour.autopilotSeconds, tour.voiceEnabled]);
+
+  // Cualquier clic, toque o tecla pausa el Autopilot y desbloquea la voz en la primera interacción.
+  useEffect(() => {
+    const onUserAction = (e: Event) => {
+      narratorRef.current?.unlock();
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-autopilot-control]")) return;
+      if (autopilotRef.current?.currentStatus === "running") {
+        autopilotRef.current.pause();
+        narratorRef.current?.stop();
+      }
+    };
+    window.addEventListener("pointerdown", onUserAction, { capture: true });
+    window.addEventListener("keydown", onUserAction, { capture: true });
+    return () => {
+      window.removeEventListener("pointerdown", onUserAction, { capture: true });
+      window.removeEventListener("keydown", onUserAction, { capture: true });
+    };
+  }, []);
 
   if (!currentRoom || !currentRoom.photoPath) {
     return (
@@ -253,6 +336,27 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
         </div>
 
         <div className="pointer-events-auto flex items-center gap-1.5">
+          <AutopilotBar
+            status={autopilotStatus}
+            muted={muted}
+            roomName={currentRoom.name}
+            autopilotNote={currentRoom.autopilotNote}
+            onToggleAutopilot={() => {
+              narratorRef.current?.unlock();
+              if (autopilotStatus === "running") {
+                autopilotRef.current?.pause();
+                narratorRef.current?.stop();
+              } else {
+                autopilotRef.current?.start(currentRoom.id);
+              }
+            }}
+            onToggleMute={() => {
+              narratorRef.current?.unlock();
+              const next = !muted;
+              setMuted(next);
+              narratorRef.current?.setMuted(next);
+            }}
+          />
           <div className="hidden items-center rounded-full bg-white/90 p-1 shadow-md ring-1 ring-slate-900/5 backdrop-blur sm:flex">
             <button
               type="button"
@@ -313,6 +417,7 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
           className="absolute left-1/2 top-1/2 will-change-transform"
         >
           <Image
+            key={`${currentRoom.id}-${autopilotStatus === "running" ? "kb" : "still"}`}
             src={fileUrl(currentRoom.photoPath)}
             alt={currentRoom.name}
             fill
@@ -320,7 +425,12 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
             priority
             draggable={false}
             sizes="100vw"
-            className="object-cover"
+            style={
+              autopilotStatus === "running"
+                ? { animationDuration: `${Math.max(4, tour.autopilotSeconds + 2)}s` }
+                : undefined
+            }
+            className={`object-cover ${autopilotStatus === "running" ? "animate-ken-burns" : ""}`}
           />
 
           {/* Flechas ancladas al % exacto del contenedor de la foto */}

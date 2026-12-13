@@ -90,7 +90,14 @@ export async function updateRoom(slug: string, roomId: string, input: UpdateRoom
 
   const updated = await db.room.update({
     where: { id: roomId },
-    data: { name: input.name, order: input.order, planX: input.planX, planY: input.planY },
+    data: {
+      name: input.name,
+      order: input.order,
+      planX: input.planX,
+      planY: input.planY,
+      narrationText: input.narrationText,
+      autopilotNote: input.autopilotNote,
+    },
     include: { linksFrom: true, hotspots: true },
   });
   return toRoom(updated);
@@ -112,7 +119,14 @@ export async function bulkUpdateRooms(slug: string, input: BulkUpdateRoomsInput)
     input.rooms.map((r) =>
       db.room.update({
         where: { id: r.id },
-        data: { name: r.name, order: r.order, planX: r.planX, planY: r.planY },
+        data: {
+          name: r.name,
+          order: r.order,
+          planX: r.planX,
+          planY: r.planY,
+          narrationText: r.narrationText,
+          autopilotNote: r.autopilotNote,
+        },
       }),
     ),
   );
@@ -142,7 +156,11 @@ export async function deleteRoom(slug: string, roomId: string): Promise<boolean>
     }
   });
 
-  await Promise.all([deleteStorageFile(room.photoPath), deleteStorageFile(room.thumbPath)]);
+  await Promise.all([
+    deleteStorageFile(room.photoPath),
+    deleteStorageFile(room.thumbPath),
+    deleteStorageFile(room.narrationAudioPath),
+  ]);
   return true;
 }
 
