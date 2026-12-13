@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PhotoViewer } from "@/components/photo/PhotoViewer";
-import { PageSkeleton, UnderConstruction } from "@/components/shared/UnderConstruction";
+import { PageSkeleton } from "@/components/shared/UnderConstruction";
+import { DynamicSplatViewer } from "@/components/splat/SplatDynamic";
 import { slugParamSchema } from "@/lib/schemas";
 import { getTour } from "@/lib/tours";
 
@@ -14,7 +15,7 @@ async function ViewerContent({ params }: { params: Promise<{ slug: string }> }) 
   if (tour.mode === "PHOTOS") {
     return <PhotoViewer tour={tour} />;
   }
-  return <UnderConstruction params={params} view="visor" />;
+  return <DynamicSplatViewer tour={tour} />;
 }
 
 export default function TourViewerPage({ params }: PageProps<"/tour/[slug]">) {

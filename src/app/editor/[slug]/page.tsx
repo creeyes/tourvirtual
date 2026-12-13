@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PhotoEditor } from "@/components/photo/PhotoEditor";
-import { PageSkeleton, UnderConstruction } from "@/components/shared/UnderConstruction";
+import { PageSkeleton } from "@/components/shared/UnderConstruction";
+import { DynamicSplatEditor } from "@/components/splat/SplatDynamic";
 import { slugParamSchema } from "@/lib/schemas";
 import { getTour } from "@/lib/tours";
 
@@ -14,7 +15,7 @@ async function EditorContent({ params }: { params: Promise<{ slug: string }> }) 
   if (tour.mode === "PHOTOS") {
     return <PhotoEditor initialTour={tour} />;
   }
-  return <UnderConstruction params={params} view="editor" />;
+  return <DynamicSplatEditor initialTour={tour} />;
 }
 
 export default function EditorPage({ params }: PageProps<"/editor/[slug]">) {

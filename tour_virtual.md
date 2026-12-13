@@ -498,7 +498,7 @@ Leyenda: ⬜ pendiente · 🔄 en curso · ✅ hecho · 🟢 validado por Christ
 | 2 · 📷 Editor de fotos + «caminar» | ✅ | 🟢 |
 | 3 · 📷 Puntos de info + plano/minimapa | ✅ | 🟢 |
 | 4 · Voz IA + Autopilot de fotos | ✅ | 🟢 |
-| 5 · 🎥 Visor 3D caminando | ⬜ | ⬜ |
+| 5 · 🎥 Visor 3D caminando | ✅ | 🟢 |
 | 6 · 🎥 Calibración + límites + minimapa 3D | ⬜ | ⬜ |
 | 7 · 🎥 Info 3D + voz por zonas + Autopilot 3D | ⬜ | ⬜ |
 | 8 · Pulido final | ⬜ | ⬜ |
@@ -536,6 +536,11 @@ _(el agente apunta aquí las preguntas antes de empezar cada fase, y las respues
 - API key de OpenAI guardada en `.env.local` (ignorada por git).
 - Demo → añadir narraciones y notas de Autopilot en español a las 8 estancias del **Dúplex Demo IA con Jardín**.
 
+**Fase 5** (respondidas: «sí a todo, crea también archivo»)
+- Archivo de prueba → generar un `.ply` 3D de prueba sintético (habitación con paredes, suelo, muebles y puerta) en `sample-photos/` y cargarlo en un tour demo 3D para probar al instante.
+- PC sin Pointer Lock → permitir también arrastrar el ratón para mirar además del clic para Pointer Lock + WASD.
+- FPS → pastilla discreta en esquina del visor 3D.
+
 ### Historial
 
 _(resumen de las tareas de cada fase cerrada, con la fecha y el commit)_
@@ -544,6 +549,7 @@ _(resumen de las tareas de cada fase cerrada, con la fecha y el commit)_
 - **2026-12-13 · Fase 2 · 📷 Editor de fotos + caminar**: `sharp@0.35.6` (`lib/imageProcess.ts`) con EXIF, máx. 2560 px, WebP y miniatura; subida en streaming (`/api/tours/[slug]/upload`, sin `formData()`); CRUD de estancias y flechas (`/rooms`, `/links`) con portada automática; `PhotoEditor` (subida múltiple, renombrar, reordenar arrastrando, colocar/arrastrar/borrar flechas con `screenToImage`, botón Guardar y Previsualizar); `PhotoViewer` (contenedor con `aspect-ratio` exacto, cover + pan + zoom, centrado en flecha principal, pistas en borde, transición «caminar» 550 ms, precarga y `RoomStrip`). Commit: `Fase 2 · Editor de fotos + caminar`.
 - **2026-12-13 · Fase 3 · 📷 Puntos de info + plano/minimapa**: subida en streaming de plano (`type=plan`) e imagen de punto de info (`type=hotspot`); CRUD y sincronización de `InfoHotspot` (`lib/hotspots.ts`, `/hotspots`) con limpieza de imágenes huérfanas; `planX`/`planY` en estancias; pestaña `Plano` (`FloorplanEditor`) y herramienta «Punto de info» (`HotspotMarker`, `HotspotFormPanel`) en `PhotoEditor`; visor compartido `InfoCard` (panel lateral en PC / bottom-sheet en móvil) y `Minimap` colapsable preparado para 3D. Commit: `Fase 3 · Puntos de info + plano y minimapa`.
 - **2026-12-13 · Fase 4 · Voz IA + Autopilot de fotos**: TTS en servidor (`lib/tts.ts`, `POST /api/rooms/[id]/tts`, `GET /api/tts/status`) compatible con OpenAI y ElevenLabs sin dependencias extra; `features/narrator.ts` (único `Audio` desbloqueado en primer toque para Safari iOS + Web Speech `es-ES`); `features/autopilot.ts` reutilizable para 3D; `RoomNarrationPanel` en editor; `AutopilotBar`, silencio global y Ken Burns en `PhotoViewer`. Commit: `Fase 4 · Voz IA + Autopilot de fotos`.
+- **2026-12-13 · Fase 5 · 🎥 Visor 3D caminando**: `three@0.187.0` + `@sparkjsdev/spark@2.4.0` + `nipplejs@1.0.4`; subida en streaming de `.spz`/`.ply` (`type=splat`); `splat/scene.ts` (`SparkRenderer`, `SplatMesh` con LoD, `devicePixelRatio ≤ 1.5` en móvil, FPS y `dispose()`); `splat/controls.ts` (Pointer Lock + WASD + Shift + arrastre en PC, `nipplejs` + arrastre en móvil, giroscopio solo HTTPS, teletransporte lerp 0,6 s, cero allocations por frame); `SplatEditor` y `SplatViewer` sin SSR (`SplatDynamic`). Commit: `Fase 5 · Visor 3D caminando`.
 
 ### Notas del agente
 
@@ -601,6 +607,17 @@ _(decisiones tomadas, problemas encontrados, comandos útiles, versiones de libr
   - `src/features/narrator.ts` reutiliza un único `HTMLAudioElement` desbloqueado en la primera interacción (WAV silencioso de 44 bytes para Safari iOS), usa MP3 si existe y Web Speech `es-ES` como fallback.
   - `src/features/autopilot.ts` es independiente del modo (reutilizable en Fase 7 para 3D): espera en paralelo `autopilotSeconds` y el fin de la narración, y se pausa ante cualquier `pointerdown`/`keydown` fuera de los controles de Autopilot.
   - Pre-generados los 8 MP3 con OpenAI TTS y notas de Autopilot en el **Dúplex Demo IA con Jardín** (`/tour/piso-demo-ia`).
+
+**Fase 5 (2026-12-13)**
+- **Dependencias nuevas y API verificada**:
+  - `three@0.187.0` + `@types/three@0.187.0`.
+  - `@sparkjsdev/spark@2.4.0` (peer `three >= 0.180.0`): `SparkRenderer({ renderer })` añadido a la escena (con `WebGLRenderer({ antialias: false })` recomendado por Spark), `SplatMesh({ url, lod: true, onProgress, onLoad })`, `mesh.initialized`, `mesh.getBoundingBox(true)` (usado para «Fijar suelo») y `.dispose()` en ambos.
+  - `nipplejs@1.0.4` (con tipos integrados): en v1.0.4 el callback de `.on("move", (evt) => ...)` recibe un único objeto `evt` con `evt.data.vector`.
+- **Decisiones**:
+  - Subida de `.spz`/`.ply`/`.splat`/`.ksplat`/`.sog` en streaming (`POST /api/tours/[slug]/upload?type=splat`), enviando el `File` directo con `XMLHttpRequest` para barra de progreso real sin `FormData`.
+  - Carga estrictamente cliente mediante `src/components/splat/SplatDynamic.tsx` (`next/dynamic(..., { ssr: false })`).
+  - `WalkControls` prealoca todos los `Vector3`, `Raycaster` y `Plane` (cero allocations por frame), bloquea la cámara a `eyeHeight`, soporta Pointer Lock + arrastre en PC, `nipplejs` + arrastre en móvil, teletransporte doble clic/toque (lerp 0,6 s) y oculta el botón de giroscopio si no hay HTTPS (`window.isSecureContext`).
+  - Generado `sample-photos/habitacion-demo-3d.ply` (7 563 splats, 414 KB) y cargado en **Salón Demo 3D** (`/tour/salon-demo-3d`) para probar el recorrido 3D al instante.
 
 ---
 
