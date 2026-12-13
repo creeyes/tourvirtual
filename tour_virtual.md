@@ -496,7 +496,7 @@ Leyenda: ⬜ pendiente · 🔄 en curso · ✅ hecho · 🟢 validado por Christ
 |---|---|---|
 | 1 · Base + elección de modo | ✅ | 🟢 |
 | 2 · 📷 Editor de fotos + «caminar» | ✅ | 🟢 |
-| 3 · 📷 Puntos de info + plano/minimapa | ⬜ | ⬜ |
+| 3 · 📷 Puntos de info + plano/minimapa | ✅ | 🟢 |
 | 4 · Voz IA + Autopilot de fotos | ⬜ | ⬜ |
 | 5 · 🎥 Visor 3D caminando | ⬜ | ⬜ |
 | 6 · 🎥 Calibración + límites + minimapa 3D | ⬜ | ⬜ |
@@ -526,12 +526,18 @@ _(el agente apunta aquí las preguntas antes de empezar cada fase, y las respues
 - Guardado → subidas de fotos al momento; renombrar, reordenar y flechas con estado «Cambios sin guardar» + botón Guardar.
 - Fotos de prueba → 4 fotos coherentes de un piso generadas con IA en `sample-photos/` (ignorada en git).
 
+**Fase 3** (respondidas: «sí a todo»)
+- Minimapa → arriba a la derecha, expandido en PC y plegado por defecto en móvil (sin solapes con la tira inferior).
+- Icono de puntos de info → «i» limpio y uniforme.
+- Demo → generar plano en planta con IA y cargarlo en `Piso Demo IA` junto a 2 puntos de info de ejemplo.
+
 ### Historial
 
 _(resumen de las tareas de cada fase cerrada, con la fecha y el commit)_
 
 - **2026-12-13 · Fase 1 · Base del proyecto y elección de modo**: Scaffold Next.js 16.5 + TS strict + Tailwind + Lucide + Prisma 6/SQLite + Zod; esquema completo y migración `init`; `lib/` (`db`, `storage`, `schemas`, `types`, `imageCoords`, `slug`, `tours`, `serialize`, `mime`, `range`, `fileUrl`, `http`); API `/api/tours`, `/api/tours/[slug]` y `/api/files/[...path]` con Range; Home, `/tours/new` con 2 tarjetas de modo y stubs `/editor/[slug]` y `/tour/[slug]`; `scripts/dev.mjs` con `-H 0.0.0.0` + IP local + `allowedDevOrigins`. Commit: `Fase 1 · Base del proyecto y elección de modo`.
 - **2026-12-13 · Fase 2 · 📷 Editor de fotos + caminar**: `sharp@0.35.6` (`lib/imageProcess.ts`) con EXIF, máx. 2560 px, WebP y miniatura; subida en streaming (`/api/tours/[slug]/upload`, sin `formData()`); CRUD de estancias y flechas (`/rooms`, `/links`) con portada automática; `PhotoEditor` (subida múltiple, renombrar, reordenar arrastrando, colocar/arrastrar/borrar flechas con `screenToImage`, botón Guardar y Previsualizar); `PhotoViewer` (contenedor con `aspect-ratio` exacto, cover + pan + zoom, centrado en flecha principal, pistas en borde, transición «caminar» 550 ms, precarga y `RoomStrip`). Commit: `Fase 2 · Editor de fotos + caminar`.
+- **2026-12-13 · Fase 3 · 📷 Puntos de info + plano/minimapa**: subida en streaming de plano (`type=plan`) e imagen de punto de info (`type=hotspot`); CRUD y sincronización de `InfoHotspot` (`lib/hotspots.ts`, `/hotspots`) con limpieza de imágenes huérfanas; `planX`/`planY` en estancias; pestaña `Plano` (`FloorplanEditor`) y herramienta «Punto de info» (`HotspotMarker`, `HotspotFormPanel`) en `PhotoEditor`; visor compartido `InfoCard` (panel lateral en PC / bottom-sheet en móvil) y `Minimap` colapsable preparado para 3D. Commit: `Fase 3 · Puntos de info + plano y minimapa`.
 
 ### Notas del agente
 
@@ -571,6 +577,15 @@ _(decisiones tomadas, problemas encontrados, comandos útiles, versiones de libr
   - En `PhotoEditor`, la imagen se renderiza con sus dimensiones intrínsecas (`w-auto h-auto max-h-[68vh] max-w-full`) dentro de un `div` `inline-block` para evitar cualquier *letterboxing* y garantizar que `imgRef.getBoundingClientRect()` coincida exactamente con los porcentajes `(x%, y%)` de las flechas.
   - En `PhotoViewer`, el contenedor de la foto tiene el tamaño exacto `cover` calculado desde `photoWidth / photoHeight` y el viewport medido con `ResizeObserver`. Pan, zoom, encuadre inicial en la flecha principal y la transición «caminar» (`transform-origin` en `(x%, y%)`, escala `1 → 1.6` + crossfade + asentamiento `1.08 → 1` en 550 ms) mueven ese contenedor entero usando solo `transform`/`opacity`. Las pistas en el borde usan `imageToScreen` de `lib/imageCoords.ts`.
   - Se generaron 4 fotos coherentes de prueba con IA en `sample-photos/` (añadida a `.gitignore`) y se dejó pre-cargado el proyecto de demo `Piso Demo IA` (`/tour/piso-demo-ia`) para probar al instante.
+
+**Fase 3 (2026-12-13)**
+- **Sin dependencias nuevas**.
+- **Decisiones**:
+  - `POST /api/tours/[slug]/upload` ampliado en streaming para `type=plan` (máx. 2048 px WebP, reemplaza `floorplanPath` y limpia el anterior) y `type=hotspot` (máx. 1600 px WebP).
+  - `syncTourHotspots` (`PUT /api/tours/[slug]/hotspots`) reemplaza los puntos en una transacción y borra de disco las imágenes huérfanas que hayan dejado de usarse.
+  - `InfoCard.tsx` es responsivo y compartido (panel lateral derecho en PC, *bottom-sheet* en móvil, cierre por botón, fondo o Esc).
+  - `Minimap.tsx` es compartido y preparado para Fase 6 (admite `cameraPose` y `onPlanClick` opcionales); va arriba a la derecha, desplegado en PC y plegado por defecto en móvil (`< 640px`) para no solaparse con `RoomStrip` a 390 px.
+  - Generado `sample-photos/plano-piso.jpg` con IA y cargado en `Piso Demo IA` con las 4 estancias situadas y 2 puntos de información de ejemplo.
 
 ---
 

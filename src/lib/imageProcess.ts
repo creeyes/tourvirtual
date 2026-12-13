@@ -1,7 +1,7 @@
 // Solo servidor: procesado de fotos con sharp (EXIF, redimensión, WebP y miniatura).
 import { rm } from "node:fs/promises";
 import sharp from "sharp";
-import { resolveStoragePath, tourRelativePath } from "./storage";
+import { resolveStoragePath, tourRelativePath, type TourSubdir } from "./storage";
 
 const MAX_DIMENSION = 2560;
 const PHOTO_QUALITY = 84;
@@ -14,6 +14,36 @@ export interface ProcessedPhoto {
   thumbPath: string;
   photoWidth: number;
   photoHeight: number;
+}
+
+/**
+ * Procesa una imagen auxiliar (plano o foto de punto de info) ya escrita en disco:
+ * corrige EXIF, limita el lado mayor y convierte a WebP. Borra el temporal al terminar.
+ */
+export async function processAuxImage(
+  slug: string,
+  subdir: Extract<TourSubdir, "plan" | "hotspots">,
+  fileId: string,
+  tempAbsolutePath: string,
+  maxDimension: number,
+): Promise<string> {
+  const rel = tourRelativePath(slug, subdir, `${fileId}.webp`);
+  const abs = resolveStoragePath(rel.split("/"));
+  try {
+    await sharp(tempAbsolutePath)
+      .rotate()
+      .resize({
+        width: maxDimension,
+        height: maxDimension,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .webp({ quality: PHOTO_QUALITY })
+      .toFile(abs);
+    return rel;
+  } finally {
+    await rm(tempAbsolutePath, { force: true });
+  }
 }
 
 /**

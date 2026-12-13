@@ -90,7 +90,7 @@ export async function updateRoom(slug: string, roomId: string, input: UpdateRoom
 
   const updated = await db.room.update({
     where: { id: roomId },
-    data: { name: input.name, order: input.order },
+    data: { name: input.name, order: input.order, planX: input.planX, planY: input.planY },
     include: { linksFrom: true, hotspots: true },
   });
   return toRoom(updated);
@@ -112,7 +112,7 @@ export async function bulkUpdateRooms(slug: string, input: BulkUpdateRoomsInput)
     input.rooms.map((r) =>
       db.room.update({
         where: { id: r.id },
-        data: { name: r.name, order: r.order },
+        data: { name: r.name, order: r.order, planX: r.planX, planY: r.planY },
       }),
     ),
   );

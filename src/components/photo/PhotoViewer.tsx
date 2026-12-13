@@ -4,12 +4,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Minus, Pencil, Plus } from "lucide-react";
+import { InfoCard } from "@/components/shared/InfoCard";
+import { Minimap } from "@/components/shared/Minimap";
 import { RoomLabel } from "@/components/shared/RoomLabel";
 import { buttonClass, LinkButton } from "@/components/ui/Button";
 import { fileUrl } from "@/lib/fileUrl";
 import { imageToScreen, type ImageRect } from "@/lib/imageCoords";
-import type { NavLink, Room, Tour } from "@/lib/types";
+import type { InfoHotspot, NavLink, Room, Tour } from "@/lib/types";
 import { ArrowMarker } from "./ArrowMarker";
+import { HotspotMarker } from "./HotspotMarker";
 import { RoomStrip } from "./RoomStrip";
 
 const WALK_MS = 550;
@@ -80,6 +83,7 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
   const [exiting, setExiting] = useState<ExitingScene | null>(null);
   const [enteringScale, setEnteringScale] = useState<number>(1);
   const [smoothPan, setSmoothPan] = useState(false);
+  const [activeHotspot, setActiveHotspot] = useState<InfoHotspot | null>(null);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(null);
@@ -89,7 +93,6 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
   const currentRoom = roomsWithPhoto.find((r) => r.id === currentRoomId) ?? roomsWithPhoto[0] ?? null;
   const roomById = useMemo(() => new Map(roomsWithPhoto.map((r) => [r.id, r])), [roomsWithPhoto]);
 
-  // Medir el viewport con ResizeObserver y centrar en la flecha principal la primera vez.
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
@@ -109,7 +112,6 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
     return () => observer.disconnect();
   }, [currentRoom]);
 
-  // Precargar las fotos de las estancias conectadas.
   useEffect(() => {
     if (!currentRoom) return;
     const urls = currentRoom.linksFrom
@@ -134,6 +136,7 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
       if (!currentRoom || target.id === currentRoom.id) return;
       if (walkTimerRef.current !== null) window.clearTimeout(walkTimerRef.current);
 
+      setActiveHotspot(null);
       setSmoothPan(false);
       setExiting({ room: currentRoom, originX, originY, camera, animating: false });
       setCurrentRoomId(target.id);
@@ -179,7 +182,6 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
     height: baseSize.height * camera.zoom,
   };
 
-  // Detectar flechas fuera de pantalla a izquierda o derecha usando imageToScreen.
   let offLeftLink: NavLink | null = null;
   let offRightLink: NavLink | null = null;
   if (vp.width > 0) {
@@ -296,7 +298,7 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
         onWheel={handleWheel}
         className="relative size-full cursor-grab overflow-hidden touch-none active:cursor-grabbing"
       >
-        {/* Capa actual (entrando con asentamiento 1.08 → 1) */}
+        {/* Capa actual */}
         <div
           style={{
             width: baseSize.width,
@@ -335,6 +337,24 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
                   arrow={link.arrow}
                   label={link.label ?? target.name}
                   onClick={() => walkToRoom(target, link.x, link.y)}
+                />
+              </div>
+            );
+          })}
+
+          {/* Puntos de info anclados al % exacto del contenedor de la foto */}
+          {currentRoom.hotspots.map((hotspot) => {
+            if (hotspot.x === null || hotspot.y === null) return null;
+            return (
+              <div
+                key={hotspot.id}
+                style={{ left: `${hotspot.x}%`, top: `${hotspot.y}%` }}
+                className="absolute -translate-x-1/2 -translate-y-1/2"
+              >
+                <HotspotMarker
+                  title={hotspot.title}
+                  selected={activeHotspot?.id === hotspot.id}
+                  onClick={() => setActiveHotspot(hotspot)}
                 />
               </div>
             );
@@ -401,6 +421,24 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
           <ChevronRight className="size-4 text-brand-600" aria-hidden />
         </button>
       )}
+
+      {/* Minimapa colapsable */}
+      <Minimap
+        floorplanPath={tour.floorplanPath}
+        rooms={roomsWithPhoto
+          .filter((r): r is Room & { planX: number; planY: number } => r.planX !== null && r.planY !== null)
+          .map((r) => ({ id: r.id, name: r.name, x: r.planX, y: r.planY }))}
+        currentRoomId={currentRoom.id}
+        onSelectRoom={(roomId) => {
+          const target = roomById.get(roomId);
+          if (!target) return;
+          const direct = currentRoom.linksFrom.find((l) => l.toRoomId === roomId);
+          walkToRoom(target, direct?.x ?? 50, direct?.y ?? 50);
+        }}
+      />
+
+      {/* Tarjeta de punto de información (panel lateral en PC, bottom-sheet en móvil) */}
+      <InfoCard hotspot={activeHotspot} onClose={() => setActiveHotspot(null)} />
 
       {/* Tira de miniaturas colapsable */}
       <RoomStrip

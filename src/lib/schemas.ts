@@ -72,12 +72,14 @@ export const updateRoomSchema = z
   .object({
     name: roomNameSchema,
     order: z.number().int().min(0),
+    planX: percent.nullable(),
+    planY: percent.nullable(),
   })
   .partial()
   .strict()
   .refine((data) => Object.keys(data).length > 0, { message: "No hay cambios" });
 
-/** PATCH /api/tours/[slug]/rooms (guardado en lote de nombres y orden) */
+/** PATCH /api/tours/[slug]/rooms (guardado en lote de nombres, orden y posición en el plano) */
 export const bulkUpdateRoomsSchema = z.object({
   rooms: z
     .array(
@@ -85,6 +87,8 @@ export const bulkUpdateRoomsSchema = z.object({
         id: z.string().min(1),
         name: roomNameSchema,
         order: z.number().int().min(0),
+        planX: percent.nullable().optional(),
+        planY: percent.nullable().optional(),
       }),
     )
     .min(1),
@@ -122,9 +126,56 @@ export const syncLinksSchema = z.object({
   links: z.array(createLinkSchema),
 });
 
+const hotspotTitleSchema = z.string().trim().min(1, "El título es obligatorio").max(100, "Máximo 100 caracteres");
+const hotspotBodySchema = z.string().trim().max(1500).nullable().optional();
+const hotspotImagePathSchema = z
+  .string()
+  .regex(/^tours\/[a-z0-9-]+\/hotspots\/[a-zA-Z0-9._-]+$/)
+  .nullable()
+  .optional();
+
+/** POST /api/tours/[slug]/hotspots */
+export const createHotspotSchema = z.object({
+  roomId: z.string().min(1).nullable().optional(),
+  title: hotspotTitleSchema,
+  body: hotspotBodySchema,
+  imagePath: hotspotImagePathSchema,
+  icon: z.string().trim().min(1).max(32).default("info"),
+  x: percent.nullable().optional(),
+  y: percent.nullable().optional(),
+  position: vec3.nullable().optional(),
+});
+
+/** PATCH /api/tours/[slug]/hotspots/[id] */
+export const updateHotspotSchema = z
+  .object({
+    roomId: z.string().min(1).nullable(),
+    title: hotspotTitleSchema,
+    body: z.string().trim().max(1500).nullable(),
+    imagePath: z
+      .string()
+      .regex(/^tours\/[a-z0-9-]+\/hotspots\/[a-zA-Z0-9._-]+$/)
+      .nullable(),
+    icon: z.string().trim().min(1).max(32),
+    x: percent.nullable(),
+    y: percent.nullable(),
+    position: vec3.nullable(),
+  })
+  .partial()
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, { message: "No hay cambios" });
+
+/** PUT /api/tours/[slug]/hotspots (reemplaza los puntos de info del tour de forma atómica) */
+export const syncHotspotsSchema = z.object({
+  hotspots: z.array(createHotspotSchema),
+});
+
 export type CreateRoomInput = z.infer<typeof createRoomSchema>;
 export type UpdateRoomInput = z.infer<typeof updateRoomSchema>;
 export type BulkUpdateRoomsInput = z.infer<typeof bulkUpdateRoomsSchema>;
 export type CreateLinkInput = z.infer<typeof createLinkSchema>;
 export type UpdateLinkInput = z.infer<typeof updateLinkSchema>;
 export type SyncLinksInput = z.infer<typeof syncLinksSchema>;
+export type CreateHotspotInput = z.infer<typeof createHotspotSchema>;
+export type UpdateHotspotInput = z.infer<typeof updateHotspotSchema>;
+export type SyncHotspotsInput = z.infer<typeof syncHotspotsSchema>;

@@ -2,15 +2,18 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, Eye, MousePointerClick, Save } from "lucide-react";
+import { ArrowLeft, Check, Eye, Image as ImageIcon, Info, Map as MapIcon, MousePointerClick, Navigation, Save } from "lucide-react";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ModeBadge } from "@/components/ui/ModeBadge";
 import { fileUrl } from "@/lib/fileUrl";
 import { screenToImage } from "@/lib/imageCoords";
-import type { NavLink, Room, Tour } from "@/lib/types";
+import type { InfoHotspot, NavLink, Room, Tour } from "@/lib/types";
 import { ArrowMarker } from "./ArrowMarker";
+import { FloorplanEditor } from "./FloorplanEditor";
+import { HotspotFormPanel } from "./HotspotFormPanel";
+import { HotspotMarker } from "./HotspotMarker";
 import { LinkFormPanel } from "./LinkFormPanel";
 import { RoomListSidebar } from "./RoomListSidebar";
 
@@ -18,16 +21,23 @@ interface PhotoEditorProps {
   initialTour: Tour;
 }
 
-interface DraggingLink {
+type EditorTab = "photos" | "plan";
+type PlaceTool = "link" | "hotspot";
+
+interface DraggingItem {
+  kind: PlaceTool;
   id: string;
   pointerId: number;
-  moved: boolean;
 }
 
 export function PhotoEditor({ initialTour }: PhotoEditorProps) {
   const [rooms, setRooms] = useState<Room[]>(initialTour.rooms);
+  const [floorplanPath, setFloorplanPath] = useState<string | null>(initialTour.floorplanPath);
+  const [tab, setTab] = useState<EditorTab>("photos");
+  const [tool, setTool] = useState<PlaceTool>("link");
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(initialTour.rooms[0]?.id ?? null);
   const [selectedLinkId, setSelectedLinkId] = useState<string | null>(null);
+  const [selectedHotspotId, setSelectedHotspotId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -37,11 +47,12 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
   const [deletingRoom, setDeletingRoom] = useState(false);
 
   const imgRef = useRef<HTMLImageElement>(null);
-  const draggingRef = useRef<DraggingLink | null>(null);
+  const draggingRef = useRef<DraggingItem | null>(null);
 
   const selectedRoom = rooms.find((r) => r.id === selectedRoomId) ?? rooms[0] ?? null;
   const otherRooms = selectedRoom ? rooms.filter((r) => r.id !== selectedRoom.id) : [];
   const selectedLink = selectedRoom?.linksFrom.find((l) => l.id === selectedLinkId) ?? null;
+  const selectedHotspot = selectedRoom?.hotspots.find((h) => h.id === selectedHotspotId) ?? null;
 
   useEffect(() => {
     if (!dirty) return;
@@ -105,6 +116,11 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
     markDirty();
   }
 
+  function handleSetRoomPlanPosition(roomId: string, x: number | null, y: number | null) {
+    setRooms((prev) => prev.map((r) => (r.id === roomId ? { ...r, planX: x, planY: y } : r)));
+    markDirty();
+  }
+
   async function handleConfirmDeleteRoom() {
     if (!roomToDelete) return;
     setDeletingRoom(true);
@@ -132,21 +148,47 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
       if (selectedRoomId === removedId) {
         setSelectedRoomId(next[0]?.id ?? null);
         setSelectedLinkId(null);
+        setSelectedHotspotId(null);
       }
       return next;
     });
   }
 
-  /** Clic sobre la foto → screenToImage con el rect de la imagen → nueva flecha de paso. */
+  /** Clic sobre la foto → screenToImage con el rect de la imagen → nueva flecha o punto de info. */
   function handleImageClick(e: React.MouseEvent<HTMLDivElement>) {
     if (!selectedRoom || !imgRef.current) return;
+    const pt = screenToImage({ x: e.clientX, y: e.clientY }, imgRef.current.getBoundingClientRect());
+    if (!pt) return;
+    const x = Math.round(pt.x * 10) / 10;
+    const y = Math.round(pt.y * 10) / 10;
+
+    if (tool === "hotspot") {
+      const newHotspot: InfoHotspot = {
+        id: `tmp-${crypto.randomUUID().slice(0, 8)}`,
+        tourId: initialTour.id,
+        roomId: selectedRoom.id,
+        title: "Punto de interés",
+        body: null,
+        imagePath: null,
+        icon: "info",
+        x,
+        y,
+        position: null,
+      };
+      setError(null);
+      setRooms((prev) =>
+        prev.map((r) => (r.id === selectedRoom.id ? { ...r, hotspots: [...r.hotspots, newHotspot] } : r)),
+      );
+      setSelectedLinkId(null);
+      setSelectedHotspotId(newHotspot.id);
+      markDirty();
+      return;
+    }
+
     if (otherRooms.length === 0) {
       setError("Sube al menos 2 fotos para poder conectar estancias con flechas.");
       return;
     }
-
-    const pt = screenToImage({ x: e.clientX, y: e.clientY }, imgRef.current.getBoundingClientRect());
-    if (!pt) return;
 
     const currentIdx = rooms.findIndex((r) => r.id === selectedRoom.id);
     const defaultTarget = rooms[(currentIdx + 1) % rooms.length];
@@ -154,8 +196,8 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
       id: `tmp-${crypto.randomUUID().slice(0, 8)}`,
       fromRoomId: selectedRoom.id,
       toRoomId: defaultTarget.id,
-      x: Math.round(pt.x * 10) / 10,
-      y: Math.round(pt.y * 10) / 10,
+      x,
+      y,
       arrow: "STRAIGHT",
       label: null,
     };
@@ -164,6 +206,7 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
     setRooms((prev) =>
       prev.map((r) => (r.id === selectedRoom.id ? { ...r, linksFrom: [...r.linksFrom, newLink] } : r)),
     );
+    setSelectedHotspotId(null);
     setSelectedLinkId(newLink.id);
     markDirty();
   }
@@ -173,10 +216,7 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
     setRooms((prev) =>
       prev.map((r) =>
         r.id === selectedRoom.id
-          ? {
-              ...r,
-              linksFrom: r.linksFrom.map((l) => (l.id === selectedLinkId ? { ...l, ...patch } : l)),
-            }
+          ? { ...r, linksFrom: r.linksFrom.map((l) => (l.id === selectedLinkId ? { ...l, ...patch } : l)) }
           : r,
       ),
     );
@@ -187,20 +227,47 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
     if (!selectedRoom || !selectedLinkId) return;
     setRooms((prev) =>
       prev.map((r) =>
-        r.id === selectedRoom.id
-          ? { ...r, linksFrom: r.linksFrom.filter((l) => l.id !== selectedLinkId) }
-          : r,
+        r.id === selectedRoom.id ? { ...r, linksFrom: r.linksFrom.filter((l) => l.id !== selectedLinkId) } : r,
       ),
     );
     setSelectedLinkId(null);
     markDirty();
   }
 
-  function handleMarkerPointerDown(link: NavLink, e: React.PointerEvent<HTMLButtonElement>) {
+  function updateSelectedHotspot(patch: Partial<Pick<InfoHotspot, "title" | "body" | "imagePath">>) {
+    if (!selectedRoom || !selectedHotspotId) return;
+    setRooms((prev) =>
+      prev.map((r) =>
+        r.id === selectedRoom.id
+          ? { ...r, hotspots: r.hotspots.map((h) => (h.id === selectedHotspotId ? { ...h, ...patch } : h)) }
+          : r,
+      ),
+    );
+    markDirty();
+  }
+
+  function deleteSelectedHotspot() {
+    if (!selectedRoom || !selectedHotspotId) return;
+    setRooms((prev) =>
+      prev.map((r) =>
+        r.id === selectedRoom.id ? { ...r, hotspots: r.hotspots.filter((h) => h.id !== selectedHotspotId) } : r,
+      ),
+    );
+    setSelectedHotspotId(null);
+    markDirty();
+  }
+
+  function handleItemPointerDown(kind: PlaceTool, id: string, e: React.PointerEvent<HTMLButtonElement>) {
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
-    setSelectedLinkId(link.id);
-    draggingRef.current = { id: link.id, pointerId: e.pointerId, moved: false };
+    if (kind === "link") {
+      setSelectedLinkId(id);
+      setSelectedHotspotId(null);
+    } else {
+      setSelectedHotspotId(id);
+      setSelectedLinkId(null);
+    }
+    draggingRef.current = { kind, id, pointerId: e.pointerId };
   }
 
   function handleCanvasPointerMove(e: React.PointerEvent<HTMLDivElement>) {
@@ -208,15 +275,17 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
     if (!drag || !selectedRoom || !imgRef.current) return;
     const pt = screenToImage({ x: e.clientX, y: e.clientY }, imgRef.current.getBoundingClientRect());
     if (!pt) return;
-    drag.moved = true;
     const x = Math.round(pt.x * 10) / 10;
     const y = Math.round(pt.y * 10) / 10;
+
     setRooms((prev) =>
-      prev.map((r) =>
-        r.id === selectedRoom.id
-          ? { ...r, linksFrom: r.linksFrom.map((l) => (l.id === drag.id ? { ...l, x, y } : l)) }
-          : r,
-      ),
+      prev.map((r) => {
+        if (r.id !== selectedRoom.id) return r;
+        if (drag.kind === "link") {
+          return { ...r, linksFrom: r.linksFrom.map((l) => (l.id === drag.id ? { ...l, x, y } : l)) };
+        }
+        return { ...r, hotspots: r.hotspots.map((h) => (h.id === drag.id ? { ...h, x, y } : h)) };
+      }),
     );
     markDirty();
   }
@@ -225,10 +294,14 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
     draggingRef.current = null;
   }
 
-  /** Guarda nombres, orden y flechas en bloque en la API. */
+  /** Guarda estancias (nombres, orden, plano), flechas y puntos de info en bloque. */
   async function handleSave() {
     if (rooms.some((r) => !r.name.trim())) {
       setError("Todas las estancias deben tener un nombre.");
+      return;
+    }
+    if (rooms.some((r) => r.hotspots.some((h) => !h.title.trim()))) {
+      setError("Todos los puntos de información deben tener un título.");
       return;
     }
 
@@ -236,7 +309,13 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
     setError(null);
 
     const roomsPayload = {
-      rooms: rooms.map((r, order) => ({ id: r.id, name: r.name.trim(), order })),
+      rooms: rooms.map((r, order) => ({
+        id: r.id,
+        name: r.name.trim(),
+        order,
+        planX: r.planX,
+        planY: r.planY,
+      })),
     };
     const linksPayload = {
       links: rooms.flatMap((r) =>
@@ -250,20 +329,31 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
         })),
       ),
     };
+    const hotspotsPayload = {
+      hotspots: rooms.flatMap((r) =>
+        r.hotspots.map((h) => ({
+          roomId: r.id,
+          title: h.title.trim(),
+          body: h.body,
+          imagePath: h.imagePath,
+          icon: h.icon || "info",
+          x: h.x,
+          y: h.y,
+        })),
+      ),
+    };
 
-    const resRooms =
-      rooms.length > 0
-        ? await fetch(`/api/tours/${initialTour.slug}/rooms`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(roomsPayload),
-          }).catch(() => null)
-        : new Response(null, { status: 200 });
-
-    if (!resRooms?.ok) {
-      setSaving(false);
-      setError("Error al guardar las estancias.");
-      return;
+    if (rooms.length > 0) {
+      const resRooms = await fetch(`/api/tours/${initialTour.slug}/rooms`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(roomsPayload),
+      }).catch(() => null);
+      if (!resRooms?.ok) {
+        setSaving(false);
+        setError("Error al guardar las estancias.");
+        return;
+      }
     }
 
     const resLinks = await fetch(`/api/tours/${initialTour.slug}/links`, {
@@ -271,16 +361,29 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(linksPayload),
     }).catch(() => null);
-
-    setSaving(false);
     if (!resLinks?.ok) {
+      setSaving(false);
       setError("Error al guardar las flechas.");
       return;
     }
 
-    const updatedTour = (await resLinks.json()) as Tour;
+    const resHotspots = await fetch(`/api/tours/${initialTour.slug}/hotspots`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(hotspotsPayload),
+    }).catch(() => null);
+
+    setSaving(false);
+    if (!resHotspots?.ok) {
+      setError("Error al guardar los puntos de información.");
+      return;
+    }
+
+    const updatedTour = (await resHotspots.json()) as Tour;
     setRooms(updatedTour.rooms);
+    setFloorplanPath(updatedTour.floorplanPath);
     setSelectedLinkId(null);
+    setSelectedHotspotId(null);
     setDirty(false);
     setSavedNotice(true);
   }
@@ -309,16 +412,43 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-12 pt-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <h1 className="text-xl font-semibold tracking-tight text-slate-900">{initialTour.title}</h1>
             <ModeBadge mode={initialTour.mode} />
           </div>
-          {dirty && (
-            <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 ring-1 ring-amber-200">
-              Cambios sin guardar
-            </span>
-          )}
+
+          <div className="flex items-center gap-2">
+            {dirty && (
+              <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 ring-1 ring-amber-200">
+                Cambios sin guardar
+              </span>
+            )}
+            <div role="tablist" aria-label="Secciones del editor" className="inline-flex rounded-xl bg-slate-100 p-1">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "photos"}
+                onClick={() => setTab("photos")}
+                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
+                  tab === "photos" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <ImageIcon className="size-3.5" aria-hidden /> Fotos
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "plan"}
+                onClick={() => setTab("plan")}
+                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
+                  tab === "plan" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <MapIcon className="size-3.5" aria-hidden /> Plano
+              </button>
+            </div>
+          </div>
         </div>
 
         {error && (
@@ -327,97 +457,175 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
           </p>
         )}
 
-        <div className="mt-5 grid gap-5 lg:grid-cols-[290px_1fr]">
-          <RoomListSidebar
-            rooms={rooms}
-            selectedRoomId={selectedRoom?.id ?? null}
-            uploadingText={uploadingText}
-            onSelect={(id) => {
-              setSelectedRoomId(id);
-              setSelectedLinkId(null);
-            }}
-            onUploadFiles={handleUploadFiles}
-            onRename={handleRenameRoom}
-            onReorder={handleReorderRooms}
-            onRequestDelete={setRoomToDelete}
-          />
+        <div className="mt-5">
+          {tab === "plan" ? (
+            <FloorplanEditor
+              tourSlug={initialTour.slug}
+              floorplanPath={floorplanPath}
+              rooms={rooms}
+              selectedRoomId={selectedRoom?.id ?? null}
+              onSelectRoom={(id) => setSelectedRoomId(id)}
+              onFloorplanUploaded={(path) => setFloorplanPath(path)}
+              onSetRoomPosition={handleSetRoomPlanPosition}
+            />
+          ) : (
+            <div className="grid gap-5 lg:grid-cols-[290px_1fr]">
+              <RoomListSidebar
+                rooms={rooms}
+                selectedRoomId={selectedRoom?.id ?? null}
+                uploadingText={uploadingText}
+                onSelect={(id) => {
+                  setSelectedRoomId(id);
+                  setSelectedLinkId(null);
+                  setSelectedHotspotId(null);
+                }}
+                onUploadFiles={handleUploadFiles}
+                onRename={handleRenameRoom}
+                onReorder={handleReorderRooms}
+                onRequestDelete={setRoomToDelete}
+              />
 
-          <section className="space-y-4">
-            {!selectedRoom || !selectedRoom.photoPath ? (
-              <div className="grid min-h-80 place-items-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 p-8 text-center">
-                <div className="max-w-sm">
-                  <MousePointerClick className="mx-auto size-10 text-slate-300" strokeWidth={1.5} aria-hidden />
-                  <h2 className="mt-3 text-base font-semibold text-slate-800">Sin foto seleccionada</h2>
-                  <p className="mt-1 text-sm text-slate-500">
-                    Pulsa «Subir fotos» para añadir las estancias de la casa y empezar a colocar flechas de paso.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-2 sm:p-3">
-                  <p className="mb-2 flex items-center gap-1.5 px-1 text-xs text-slate-500">
-                    <MousePointerClick className="size-3.5 text-brand-600" aria-hidden />
-                    Haz clic sobre la foto para colocar una flecha de paso. Arrastra una flecha para recolocarla.
-                  </p>
-                  <div className="flex justify-center overflow-hidden rounded-xl bg-slate-900/5">
-                    <div
-                      onClick={handleImageClick}
-                      onPointerMove={handleCanvasPointerMove}
-                      onPointerUp={handleCanvasPointerUp}
-                      onPointerCancel={handleCanvasPointerUp}
-                      className="relative inline-block max-w-full cursor-crosshair select-none overflow-hidden rounded-xl touch-none"
-                    >
-                      <Image
-                        ref={imgRef}
-                        src={fileUrl(selectedRoom.photoPath)}
-                        alt={selectedRoom.name}
-                        width={selectedRoom.photoWidth ?? 1600}
-                        height={selectedRoom.photoHeight ?? 900}
-                        unoptimized
-                        draggable={false}
-                        className="block max-h-[68vh] h-auto w-auto max-w-full"
-                      />
-
-                      {selectedRoom.linksFrom.map((link) => (
-                        <div
-                          key={link.id}
-                          style={{ left: `${link.x}%`, top: `${link.y}%` }}
-                          className="absolute -translate-x-1/2 -translate-y-1/2"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <ArrowMarker
-                            arrow={link.arrow}
-                            label={link.label ?? roomNameById.get(link.toRoomId) ?? null}
-                            selected={link.id === selectedLinkId}
-                            onPointerDown={(e) => handleMarkerPointerDown(link, e)}
-                            onClick={() => setSelectedLinkId(link.id)}
-                          />
-                        </div>
-                      ))}
+              <section className="space-y-4">
+                {!selectedRoom || !selectedRoom.photoPath ? (
+                  <div className="grid min-h-80 place-items-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 p-8 text-center">
+                    <div className="max-w-sm">
+                      <MousePointerClick className="mx-auto size-10 text-slate-300" strokeWidth={1.5} aria-hidden />
+                      <h2 className="mt-3 text-base font-semibold text-slate-800">Sin foto seleccionada</h2>
+                      <p className="mt-1 text-sm text-slate-500">
+                        Pulsa «Subir fotos» para añadir las estancias de la casa y empezar a colocar flechas y puntos.
+                      </p>
                     </div>
                   </div>
-                </div>
+                ) : (
+                  <>
+                    <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-2 sm:p-3">
+                      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 px-1">
+                        <div className="inline-flex rounded-xl bg-white p-1 shadow-xs ring-1 ring-slate-200/80">
+                          <button
+                            type="button"
+                            onClick={() => setTool("link")}
+                            className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
+                              tool === "link"
+                                ? "bg-brand-600 text-white shadow-xs"
+                                : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                            }`}
+                          >
+                            <Navigation className="size-3.5" aria-hidden /> Flecha de paso
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setTool("hotspot")}
+                            className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
+                              tool === "hotspot"
+                                ? "bg-brand-600 text-white shadow-xs"
+                                : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                            }`}
+                          >
+                            <Info className="size-3.5" aria-hidden /> Punto de info
+                          </button>
+                        </div>
+                        <p className="text-xs text-slate-500">
+                          {tool === "link"
+                            ? "Haz clic en la foto para añadir una flecha. Arrastra para mover."
+                            : "Haz clic en la foto para añadir un punto «i». Arrastra para mover."}
+                        </p>
+                      </div>
 
-                {selectedLink && otherRooms.length > 0 && (
-                  <LinkFormPanel
-                    link={selectedLink}
-                    otherRooms={otherRooms}
-                    onChange={updateSelectedLink}
-                    onDelete={deleteSelectedLink}
-                    onClose={() => setSelectedLinkId(null)}
-                  />
+                      <div className="flex justify-center overflow-hidden rounded-xl bg-slate-900/5">
+                        <div
+                          onClick={handleImageClick}
+                          onPointerMove={handleCanvasPointerMove}
+                          onPointerUp={handleCanvasPointerUp}
+                          onPointerCancel={handleCanvasPointerUp}
+                          className="relative inline-block max-w-full cursor-crosshair select-none overflow-hidden rounded-xl touch-none"
+                        >
+                          <Image
+                            ref={imgRef}
+                            src={fileUrl(selectedRoom.photoPath)}
+                            alt={selectedRoom.name}
+                            width={selectedRoom.photoWidth ?? 1600}
+                            height={selectedRoom.photoHeight ?? 900}
+                            unoptimized
+                            draggable={false}
+                            className="block max-h-[68vh] h-auto w-auto max-w-full"
+                          />
+
+                          {selectedRoom.linksFrom.map((link) => (
+                            <div
+                              key={link.id}
+                              style={{ left: `${link.x}%`, top: `${link.y}%` }}
+                              className="absolute -translate-x-1/2 -translate-y-1/2"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <ArrowMarker
+                                arrow={link.arrow}
+                                label={link.label ?? roomNameById.get(link.toRoomId) ?? null}
+                                selected={link.id === selectedLinkId}
+                                onPointerDown={(e) => handleItemPointerDown("link", link.id, e)}
+                                onClick={() => {
+                                  setSelectedLinkId(link.id);
+                                  setSelectedHotspotId(null);
+                                }}
+                              />
+                            </div>
+                          ))}
+
+                          {selectedRoom.hotspots.map((hotspot) => {
+                            if (hotspot.x === null || hotspot.y === null) return null;
+                            return (
+                              <div
+                                key={hotspot.id}
+                                style={{ left: `${hotspot.x}%`, top: `${hotspot.y}%` }}
+                                className="absolute -translate-x-1/2 -translate-y-1/2"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <HotspotMarker
+                                  title={hotspot.title}
+                                  selected={hotspot.id === selectedHotspotId}
+                                  onPointerDown={(e) => handleItemPointerDown("hotspot", hotspot.id, e)}
+                                  onClick={() => {
+                                    setSelectedHotspotId(hotspot.id);
+                                    setSelectedLinkId(null);
+                                  }}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
+                    {selectedLink && otherRooms.length > 0 && (
+                      <LinkFormPanel
+                        link={selectedLink}
+                        otherRooms={otherRooms}
+                        onChange={updateSelectedLink}
+                        onDelete={deleteSelectedLink}
+                        onClose={() => setSelectedLinkId(null)}
+                      />
+                    )}
+
+                    {selectedHotspot && (
+                      <HotspotFormPanel
+                        tourSlug={initialTour.slug}
+                        hotspot={selectedHotspot}
+                        onChange={updateSelectedHotspot}
+                        onDelete={deleteSelectedHotspot}
+                        onClose={() => setSelectedHotspotId(null)}
+                      />
+                    )}
+                  </>
                 )}
-              </>
-            )}
-          </section>
+              </section>
+            </div>
+          )}
         </div>
       </main>
 
       <ConfirmDialog
         open={Boolean(roomToDelete)}
         title="¿Eliminar esta estancia?"
-        description={`Se borrará «${roomToDelete?.name ?? ""}», su foto y las flechas que conectan con ella.`}
+        description={`Se borrará «${roomToDelete?.name ?? ""}», su foto y los elementos que contiene.`}
         confirmLabel="Eliminar"
         busy={deletingRoom}
         onConfirm={handleConfirmDeleteRoom}

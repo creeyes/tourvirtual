@@ -41,7 +41,7 @@ export function toNavLink(l: DbNavLink): NavLink {
   return { id: l.id, fromRoomId: l.fromRoomId, toRoomId: l.toRoomId, x: l.x, y: l.y, arrow: l.arrow, label: l.label };
 }
 
-function toHotspot(h: DbHotspot): InfoHotspot {
+export function toHotspot(h: DbHotspot): InfoHotspot {
   return {
     id: h.id,
     tourId: h.tourId,
