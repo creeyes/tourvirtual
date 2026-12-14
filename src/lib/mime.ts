@@ -14,6 +14,8 @@ const MIME_BY_EXT: Record<string, string> = {
   ogg: "audio/ogg",
   mp4: "video/mp4",
   webm: "video/webm",
+  mov: "video/quicktime",
+  m4v: "video/mp4",
   json: "application/json",
   pdf: "application/pdf",
   // Gaussian Splatting: binarios

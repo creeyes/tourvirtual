@@ -53,6 +53,11 @@ export function TourCard({ tour }: { tour: TourSummary }) {
     <article className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm transition-shadow hover:shadow-md">
       <Link href={`/editor/${tour.slug}`} className="relative block aspect-[16/10] bg-slate-50" aria-label={`Editar ${tour.title}`}>
         <Cover tour={tour} />
+        {tour.mode === "SPLAT" && (
+          <span className="absolute top-3 left-3 rounded-full bg-slate-900/75 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur">
+            3D
+          </span>
+        )}
       </Link>
       <div className="p-4">
         <h2 className="truncate text-base font-semibold text-slate-900" title={tour.title}>

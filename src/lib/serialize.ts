@@ -13,7 +13,17 @@ import {
   splatTransformSchema,
   viewpointSchema,
 } from "./schemas";
-import type { InfoHotspot, NavLink, Room, Tour, TourSummary, Vec3 } from "./types";
+import {
+  RECON_QUALITIES,
+  RECON_STAGES,
+  type InfoHotspot,
+  type NavLink,
+  type ReconState,
+  type Room,
+  type Tour,
+  type TourSummary,
+  type Vec3,
+} from "./types";
 
 /** Convierte las filas de Prisma en los tipos de dominio (fechas a ISO y Json validado). */
 
@@ -80,6 +90,21 @@ export function toRoom(r: DbRoomFull): Room {
   };
 }
 
+const includes = <T extends string>(list: readonly T[], value: string | null): value is T =>
+  value !== null && (list as readonly string[]).includes(value);
+
+export function toReconState(t: DbTour): ReconState {
+  return {
+    status: t.reconStatus,
+    stage: includes(RECON_STAGES, t.reconStage) ? t.reconStage : null,
+    progress: t.reconProgress,
+    message: t.reconMessage,
+    quality: includes(RECON_QUALITIES, t.reconQuality) ? t.reconQuality : null,
+    startedAt: t.reconStartedAt?.toISOString() ?? null,
+    finishedAt: t.reconFinishedAt?.toISOString() ?? null,
+  };
+}
+
 export type DbTourFull = DbTour & { rooms: DbRoomFull[]; hotspots: DbHotspot[] };
 
 export function toTour(t: DbTourFull): Tour {
@@ -94,6 +119,7 @@ export function toTour(t: DbTourFull): Tour {
     eyeHeight: t.eyeHeight,
     walkable: parseJson(polygonSchema, t.walkable),
     spawn: parseJson(spawnSchema, t.spawn),
+    recon: toReconState(t),
     rooms: t.rooms.map(toRoom),
     hotspots: t.hotspots.map(toHotspot),
   };

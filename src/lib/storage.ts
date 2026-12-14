@@ -9,7 +9,7 @@ import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 /** Carpeta raíz de los archivos subidos (fuera de public/). */
 export const STORAGE_ROOT = path.resolve(process.cwd(), "storage");
 
-export const TOUR_SUBDIRS = ["photos", "plan", "splat", "tts", "hotspots"] as const;
+export const TOUR_SUBDIRS = ["photos", "plan", "splat", "tts", "hotspots", "capture"] as const;
 export type TourSubdir = (typeof TOUR_SUBDIRS)[number];
 
 const SEGMENT_RE = /^[a-zA-Z0-9._-]+$/;

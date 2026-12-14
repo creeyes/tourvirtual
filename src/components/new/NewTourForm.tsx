@@ -2,19 +2,35 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Camera } from "lucide-react";
+import { ArrowRight, Box, Camera } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { createTourSchema } from "@/lib/schemas";
 import { slugify } from "@/lib/slug";
-import type { TourSummary } from "@/lib/types";
+import type { TourMode, TourSummary } from "@/lib/types";
+
+const MODES: { value: TourMode; title: string; detail: string; Icon: typeof Camera }[] = [
+  {
+    value: "SPLAT",
+    title: "Tour 3D",
+    detail: "Graba un vídeo (o muchas fotos) y camina libremente por dentro de la casa.",
+    Icon: Box,
+  },
+  {
+    value: "PHOTOS",
+    title: "Tour de fotos",
+    detail: "Una foto por estancia unidas con flechas. Rápido y ligero.",
+    Icon: Camera,
+  },
+];
 
 export function NewTourForm() {
   const router = useRouter();
   const [title, setTitle] = useState("");
+  const [mode, setMode] = useState<TourMode>("SPLAT");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const parsed = createTourSchema.safeParse({ title, mode: "PHOTOS" });
+  const parsed = createTourSchema.safeParse({ title, mode });
   const canSubmit = parsed.success && !busy;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -59,18 +75,36 @@ export function NewTourForm() {
         </p>
       </div>
 
-      <div className="flex items-start gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">
-          <Camera className="size-5" aria-hidden />
-        </span>
-        <div className="text-xs leading-relaxed text-slate-600">
-          <p className="font-semibold text-slate-800">Consejo para tus fotos</p>
-          <p className="mt-0.5">
-            Haz las fotos en horizontal, a la altura de los ojos (~1,6 m), con todas las luces encendidas y las puertas
-            abiertas. En el siguiente paso podrás subirlas, conectar las estancias con flechas, añadir plano y voz.
-          </p>
+      <fieldset>
+        <legend className="text-sm font-medium text-slate-700">Tipo de tour</legend>
+        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+          {MODES.map(({ value, title: modeTitle, detail, Icon }) => (
+            <label
+              key={value}
+              className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition-colors ${
+                mode === value ? "border-brand-400 bg-brand-50/60 ring-4 ring-brand-100" : "border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              <input
+                type="radio"
+                name="mode"
+                value={value}
+                checked={mode === value}
+                onChange={() => setMode(value)}
+                className="sr-only"
+              />
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white text-brand-600 shadow-sm ring-1 ring-slate-100">
+                <Icon className="size-5" aria-hidden />
+              </span>
+              <span>
+                <span className="block text-sm font-semibold text-slate-900">{modeTitle}</span>
+                <span className="mt-0.5 block text-xs leading-relaxed text-slate-600">{detail}</span>
+              </span>
+            </label>
+          ))}
         </div>
-      </div>
+        <p className="mt-2 text-xs text-slate-500">El tipo no se puede cambiar después.</p>
+      </fieldset>
 
       {error && (
         <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">

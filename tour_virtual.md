@@ -502,6 +502,7 @@ Leyenda: ⬜ pendiente · 🔄 en curso · ✅ hecho · 🟢 validado por Christ
 | 6 · 🎥 Calibración + límites + minimapa 3D | ⬜ _(aparcado)_ | — |
 | 7 · 🎥 Info 3D + voz por zonas + Autopilot 3D | ⬜ _(aparcado)_ | — |
 | 8 · Pulido final | ✅ | 🟢 |
+| 9 · 🧊 Tour 3D desde vídeo/fotos (COLMAP + Brush en el Mac) | ✅ | — |
 
 ### Tareas de la fase actual
 
@@ -561,6 +562,19 @@ _(resumen de las tareas de cada fase cerrada, con la fecha y el commit)_
 - **2026-12-14 · Fase 8 · Pulido final**: `app/error.tsx` y aviso de foto rota en `PhotoViewer`; pinch-to-zoom, doble toque, tarjeta Autopilot sin solapes a 390 px y autocierre del minimapa móvil; `Toast.tsx`, edición de título inline, `⌘S`/`Ctrl+S` y drag & drop de fotos en `PhotoEditor`; atajos de teclado (`←`/`→`, `Espacio`, `M`) en visor; `tsc --noEmit`, `eslint .` y `npm run build` verificados. Commit: `Fase 8 · Pulido final`.
 
 ### Notas del agente
+
+**Fase 9 (2026-12-14) · Tour 3D desde vídeo o fotos**
+- Flujo: subir vídeo(s)/fotos al editor (`type=capture`, en `storage/tours/<slug>/capture/`) → «Generar 3D» → cola en segundo plano (`lib/recon/jobs.ts`, una a la vez) → `lib/recon/pipeline.ts`:
+  1. Fotogramas con `ffmpeg` (3 candidatos por fotograma y se queda el más nítido, varianza del laplaciano con sharp); fotos con sharp (HEIC vía `sips`).
+  2. `colmap automatic_reconstructor` (sparse, `--use_gpu 0`, `OPENCV`, `video`/`individual`). Se elige el modelo con más cámaras.
+  3. Nivelación automática (`lib/recon/align.ts`): arriba = media del «arriba» de las cámaras, suelo = percentil 5 % de los puntos, escala para que el móvil quede a 1,5 m, inicio = primera cámara, zona caminable = caja de los puntos. Se guarda en `transform`, `spawn`, `eyeHeight`, `walkable`.
+  4. `brush` (CLI, GPU del Mac vía WebGPU/Metal) con progreso deducido de los checkpoints exportados.
+  5. PLY → SPZ con `transcodeSpz` de Spark en un proceso Node aparte (`scripts/recon/ply-to-spz.mjs`).
+- Presets: rápida (140 fotogramas, 1280 px, 8k iteraciones, SH1) y alta (240, 1920 px, 30k, SH2).
+- Estado en BD: `reconStatus/Stage/Progress/Message/Quality/StartedAt/FinishedAt` (migración `reconstruccion_3d`). Registro en `storage/tours/<slug>/recon.log`.
+- Instalación en el Mac: `npm run setup:3d` (Homebrew: `ffmpeg`, `colmap`; Brush en `tools/bin/brush`). Rutas sobrescribibles con `FFMPEG_BIN`, `FFPROBE_BIN`, `COLMAP_BIN`, `BRUSH_BIN`.
+- Probado en Linux con COLMAP 3.9.1 real + vídeo sintético y un Brush simulado (sin GPU). **Falta probar Brush real en el Mac.**
+- Visor 3D recuperado de la Fase 5 (`components/splat/`), con límites de la casa y paso a 1,4 m/s.
 
 _(decisiones tomadas, problemas encontrados, comandos útiles, versiones de librerías…)_
 

@@ -104,11 +104,65 @@ export interface Tour extends TourSummary {
   eyeHeight: number;
   walkable: Polygon2D | null;
   spawn: Spawn | null;
+  recon: ReconState;
   rooms: Room[];
   hotspots: InfoHotspot[];
 }
 
 export const MODE_LABEL: Record<TourMode, string> = {
   PHOTOS: "📷 FOTOS",
-  SPLAT: "🎥 VÍDEO 3D",
+  SPLAT: "🧊 3D",
 };
+
+export const RECON_STATUSES = ["IDLE", "RUNNING", "DONE", "ERROR", "CANCELLED"] as const;
+export type ReconStatus = (typeof RECON_STATUSES)[number];
+
+export const RECON_QUALITIES = ["fast", "high"] as const;
+export type ReconQuality = (typeof RECON_QUALITIES)[number];
+
+/** Etapas de la reconstrucción, en orden. */
+export const RECON_STAGES = ["frames", "colmap", "align", "train", "export"] as const;
+export type ReconStage = (typeof RECON_STAGES)[number];
+
+export const RECON_STAGE_LABEL: Record<ReconStage, string> = {
+  frames: "Preparando fotogramas",
+  colmap: "Calculando posiciones de cámara",
+  align: "Nivelando la escena",
+  train: "Creando el 3D",
+  export: "Optimizando para móvil",
+};
+
+export interface ReconState {
+  status: ReconStatus;
+  stage: ReconStage | null;
+  progress: number;
+  message: string | null;
+  quality: ReconQuality | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+export type CaptureKind = "video" | "photo";
+
+export interface CaptureFile {
+  name: string;
+  kind: CaptureKind;
+  bytes: number;
+}
+
+export interface ReconTools {
+  ffmpeg: boolean;
+  ffprobe: boolean;
+  colmap: boolean;
+  brush: boolean;
+  /** Conversión de HEIC (solo macOS). */
+  sips: boolean;
+}
+
+/** Respuesta de GET /api/tours/[slug]/reconstruct */
+export interface ReconInfo {
+  state: ReconState;
+  capture: CaptureFile[];
+  tools: ReconTools;
+  logTail: string[];
+}

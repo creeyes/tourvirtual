@@ -21,3 +21,6 @@ next-env.d.ts
 *.pem
 npm-debug.log*
 /coverage
+
+# herramientas 3D locales (scripts/setup-3d-mac.sh)
+/tools/

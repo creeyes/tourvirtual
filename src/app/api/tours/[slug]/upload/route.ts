@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { rm } from "node:fs/promises";
+import { rename, rm } from "node:fs/promises";
+import path from "node:path";
 import { db } from "@/lib/db";
 import { jsonError } from "@/lib/http";
+import { captureDir, captureExtension } from "@/lib/recon/capture";
+import { isReconRunning } from "@/lib/recon/jobs";
 import { initialRoomName, processAuxImage, processUploadedPhoto } from "@/lib/imageProcess";
 import { createPhotoRoom } from "@/lib/rooms";
 import { slugParamSchema } from "@/lib/schemas";
@@ -9,10 +12,10 @@ import { deleteStorageFile, resolveStoragePath, saveTourStream } from "@/lib/sto
 
 type Ctx = { params: Promise<{ slug: string }> };
 
-const UPLOAD_TYPES = new Set(["photo", "plan", "hotspot"]);
+const UPLOAD_TYPES = new Set(["photo", "plan", "hotspot", "capture"]);
 
 /**
- * POST /api/tours/[slug]/upload?type=photo|plan|hotspot&filename=...
+ * POST /api/tours/[slug]/upload?type=photo|plan|hotspot|capture&filename=...
  * Lee request.body como stream directo a disco (NUNCA request.formData()).
  */
 export async function POST(request: Request, ctx: Ctx): Promise<Response> {
@@ -36,6 +39,19 @@ export async function POST(request: Request, ctx: Ctx): Promise<Response> {
   if (!tour) return jsonError(404, "Tour no encontrado");
 
   const fileId = randomUUID().slice(0, 12);
+
+  if (uploadType === "capture") {
+    // Material de un tour 3D: vídeo o foto original, sin procesar (se procesa al generar el 3D).
+    if (isReconRunning(slug)) return jsonError(409, "Espera a que termine de generarse el 3D");
+    const rawName = url.searchParams.get("filename") ?? "";
+    const ext = captureExtension(rawName);
+    if (!ext) return jsonError(400, "Formato no admitido. Sube vídeos (.mov, .mp4) o fotos (.jpg, .png, .heic).");
+    const order = Date.now().toString(36);
+    const tempRel = await saveTourStream(slug, "capture", `tmp-${fileId}.${ext}`, request.body);
+    const finalName = `${order}_${fileId}.${ext}`;
+    await rename(resolveStoragePath(tempRel.split("/")), path.join(captureDir(slug), finalName));
+    return Response.json({ name: finalName }, { status: 201 });
+  }
 
   if (uploadType === "photo") {
     const tempRel = await saveTourStream(slug, "photos", `tmp-${fileId}.bin`, request.body);

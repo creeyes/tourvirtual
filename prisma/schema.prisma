@@ -14,6 +14,14 @@ enum TourMode {
   SPLAT
 }
 
+enum ReconStatus {
+  IDLE
+  RUNNING
+  DONE
+  ERROR
+  CANCELLED
+}
+
 enum Arrow {
   STRAIGHT
   LEFT
@@ -38,6 +46,14 @@ model Tour {
   eyeHeight        Float         @default(1.6)
   walkable         Json? // polígono [[x,z], ...]
   spawn            Json? // {pos:[x,y,z], yaw}
+  // ---- reconstrucción 3D desde vídeo/fotos (COLMAP + Brush) ----
+  reconStatus      ReconStatus   @default(IDLE)
+  reconStage       String? // etapa actual (frames, colmap, train, export)
+  reconProgress    Int           @default(0) // 0–100
+  reconMessage     String? // error o aviso de la última reconstrucción
+  reconQuality     String? // "fast" | "high"
+  reconStartedAt   DateTime?
+  reconFinishedAt  DateTime?
   rooms            Room[]
   hotspots         InfoHotspot[]
   createdAt        DateTime      @default(now())

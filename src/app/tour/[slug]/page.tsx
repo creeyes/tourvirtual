@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PhotoViewer } from "@/components/photo/PhotoViewer";
+import { DynamicSplatViewer } from "@/components/splat/SplatDynamic";
 import { slugParamSchema } from "@/lib/schemas";
 import { getTour } from "@/lib/tours";
 
@@ -10,7 +11,7 @@ async function ViewerContent({ params }: { params: Promise<{ slug: string }> }) 
   const tour = await getTour(slug);
   if (!tour) notFound();
 
-  return <PhotoViewer tour={tour} />;
+  return tour.mode === "SPLAT" ? <DynamicSplatViewer tour={tour} /> : <PhotoViewer tour={tour} />;
 }
 
 export default function TourViewerPage({ params }: PageProps<"/tour/[slug]">) {

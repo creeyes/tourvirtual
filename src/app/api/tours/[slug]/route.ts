@@ -1,4 +1,5 @@
 import { jsonError, parseBody } from "@/lib/http";
+import { cancelRecon } from "@/lib/recon/jobs";
 import { slugParamSchema, updateTourSchema } from "@/lib/schemas";
 import { deleteTour, getTour, updateTour } from "@/lib/tours";
 
@@ -32,6 +33,7 @@ export async function PATCH(request: Request, ctx: Ctx): Promise<Response> {
 export async function DELETE(_request: Request, ctx: Ctx): Promise<Response> {
   const slug = await readSlug(ctx);
   if (!slug) return jsonError(400, "Slug no válido");
+  cancelRecon(slug);
   const deleted = await deleteTour(slug);
   return deleted ? new Response(null, { status: 204 }) : jsonError(404, "Tour no encontrado");
 }
