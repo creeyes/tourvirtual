@@ -501,7 +501,7 @@ Leyenda: ⬜ pendiente · 🔄 en curso · ✅ hecho · 🟢 validado por Christ
 | 5 · 🎥 Visor 3D caminando | ⬜ _(aparcado)_ | — |
 | 6 · 🎥 Calibración + límites + minimapa 3D | ⬜ _(aparcado)_ | — |
 | 7 · 🎥 Info 3D + voz por zonas + Autopilot 3D | ⬜ _(aparcado)_ | — |
-| 8 · Pulido final | ⬜ | ⬜ |
+| 8 · Pulido final | ✅ | 🟢 |
 
 ### Tareas de la fase actual
 
@@ -545,6 +545,9 @@ _(el agente apunta aquí las preguntas antes de empezar cada fase, y las respues
 - Vista cenital automática → botón «Generar plano desde 3D» en el editor (guarda `floorplanPath` + `planCalibration` exacta) y fallback cenital en memoria en el visor si no hay plano.
 - Demo 3D → pre-configurar en **Salón Demo 3D** la calibración, el polígono navegable y 2 zonas de estancia.
 
+**Fase 8** (respondidas: «hazlo» → todas las mejoras P1–P4)
+- P1 (error global + foto rota), P2 (pinch-to-zoom + 390 px sin solapes + autocierre minimapa móvil), P3 (editar título, `⌘S`/`Ctrl+S`, Toast, drag & drop de archivos), P4 (teclado en visor + `npm run build`).
+
 ### Historial
 
 _(resumen de las tareas de cada fase cerrada, con la fecha y el commit)_
@@ -554,6 +557,8 @@ _(resumen de las tareas de cada fase cerrada, con la fecha y el commit)_
 - **2026-12-13 · Fase 3 · 📷 Puntos de info + plano/minimapa**: subida en streaming de plano (`type=plan`) e imagen de punto de info (`type=hotspot`); CRUD y sincronización de `InfoHotspot` (`lib/hotspots.ts`, `/hotspots`) con limpieza de imágenes huérfanas; `planX`/`planY` en estancias; pestaña `Plano` (`FloorplanEditor`) y herramienta «Punto de info» (`HotspotMarker`, `HotspotFormPanel`) en `PhotoEditor`; visor compartido `InfoCard` (panel lateral en PC / bottom-sheet en móvil) y `Minimap` colapsable preparado para 3D. Commit: `Fase 3 · Puntos de info + plano y minimapa`.
 - **2026-12-13 · Fase 4 · Voz IA + Autopilot de fotos**: TTS en servidor (`lib/tts.ts`, `POST /api/rooms/[id]/tts`, `GET /api/tts/status`) compatible con OpenAI y ElevenLabs sin dependencias extra; `features/narrator.ts` (único `Audio` desbloqueado en primer toque para Safari iOS + Web Speech `es-ES`); `features/autopilot.ts` reutilizable para 3D; `RoomNarrationPanel` en editor; `AutopilotBar`, silencio global y Ken Burns en `PhotoViewer`. Commit: `Fase 4 · Voz IA + Autopilot de fotos`.
 - **2026-12-13 · Fase 5 · 🎥 Visor 3D caminando**: `three@0.187.0` + `@sparkjsdev/spark@2.4.0` + `nipplejs@1.0.4`; subida en streaming de `.spz`/`.ply` (`type=splat`); `splat/scene.ts` (`SparkRenderer`, `SplatMesh` con LoD, `devicePixelRatio ≤ 1.5` en móvil, FPS y `dispose()`); `splat/controls.ts` (Pointer Lock + WASD + Shift + arrastre en PC, `nipplejs` + arrastre en móvil, giroscopio solo HTTPS, teletransporte lerp 0,6 s, cero allocations por frame); `SplatEditor` y `SplatViewer` sin SSR (`SplatDynamic`). Commit: `Fase 5 · Visor 3D caminando`.
+- **2026-12-13 · Limpieza 3D**: retirado el modo Vídeo 3D y sus dependencias por decisión de Christian para centrar la app 100% en el modo Fotos. Commit: `Limpieza: retirar modo Vídeo 3D y centrar app en Fotos`.
+- **2026-12-14 · Fase 8 · Pulido final**: `app/error.tsx` y aviso de foto rota en `PhotoViewer`; pinch-to-zoom, doble toque, tarjeta Autopilot sin solapes a 390 px y autocierre del minimapa móvil; `Toast.tsx`, edición de título inline, `⌘S`/`Ctrl+S` y drag & drop de fotos en `PhotoEditor`; atajos de teclado (`←`/`→`, `Espacio`, `M`) en visor; `tsc --noEmit`, `eslint .` y `npm run build` verificados. Commit: `Fase 8 · Pulido final`.
 
 ### Notas del agente
 
@@ -637,6 +642,15 @@ _(decisiones tomadas, problemas encontrados, comandos útiles, versiones de libr
 - Eliminada toda la carpeta `src/components/splat/`, `ModeCard.tsx`, `ModeBadge.tsx`, `UnderConstruction.tsx`, el tour demo 3D y `sample-photos/habitacion-demo-3d.ply`.
 - Desinstaladas las dependencias 3D (`three`, `@types/three`, `@sparkjsdev/spark`, `nipplejs`).
 - Simplificados `/tours/new`, Home, `/editor/[slug]`, `/tour/[slug]`, `Minimap.tsx` y `POST /api/tours/[slug]/upload` para trabajar directamente con fotos. El esquema Prisma se mantiene sin romper migraciones ni datos existentes (**Dúplex Demo IA con Jardín** intacto).
+
+**Fase 8 · Pulido final (2026-12-14)**
+- **Sin dependencias nuevas** (`package.json` con 7 dependencias de runtime).
+- **Mejoras aplicadas (P1–P4)**:
+  - `src/app/error.tsx` (error global con «Reintentar» y «Ir a proyectos») y estado de foto rota/faltante en `PhotoViewer`.
+  - Pinch-to-zoom con dos dedos y doble toque (1,7× / reset) en `PhotoViewer`, tarjeta del Autopilot ajustada en móvil (`top-28`) para no solaparse con el botón «Plano» a 390 px, y autocierre del minimapa móvil al seleccionar estancia.
+  - `src/components/ui/Toast.tsx` + edición del título del proyecto en cabecera del editor, atajo `⌘S`/`Ctrl+S` para guardar y *drag & drop* de archivos de fotos desde Finder.
+  - Atajos de teclado en el visor: `←`/`→` (estancia anterior/siguiente), `Espacio` (Play/Pausa Autopilot) y `M` (silenciar/activar voz).
+- **Verificación**: `tsc --noEmit`, `eslint .` y `npm run build` (9/9 rutas compiladas en producción) pasados con 0 errores.
 
 ---
 

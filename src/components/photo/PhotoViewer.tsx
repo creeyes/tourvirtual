@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Minus, Pencil, Plus } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, ImageOff, Minus, Pencil, Plus } from "lucide-react";
 import { AutopilotBar } from "@/components/shared/AutopilotBar";
 import { InfoCard } from "@/components/shared/InfoCard";
 import { Minimap } from "@/components/shared/Minimap";
@@ -89,9 +89,13 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
   const [activeHotspot, setActiveHotspot] = useState<InfoHotspot | null>(null);
   const [muted, setMuted] = useState(!tour.voiceEnabled);
   const [autopilotStatus, setAutopilotStatus] = useState<AutopilotStatus>("idle");
+  const [brokenRoomId, setBrokenRoomId] = useState<string | null>(null);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(null);
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{ dist: number; zoom: number } | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
   const walkTimerRef = useRef<number | null>(null);
   const centeredOnceRef = useRef(false);
   const narratorRef = useRef<Narrator | null>(null);
@@ -149,6 +153,7 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
       if (walkTimerRef.current !== null) window.clearTimeout(walkTimerRef.current);
 
       setActiveHotspot(null);
+      setBrokenRoomId(null);
       setSmoothPan(false);
       setExiting({ room: currentRoom, originX, originY, camera, animating: false });
       setCurrentRoomId(target.id);
@@ -222,8 +227,9 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
   }, [roomById, roomsWithPhoto, tour.autopilotSeconds, tour.voiceEnabled]);
 
   // Cualquier clic, toque o tecla pausa el Autopilot y desbloquea la voz en la primera interacción.
+  // También atajos de teclado: ←/→ cambiar estancia, Espacio Play/Pausa, M silenciar.
   useEffect(() => {
-    const onUserAction = (e: Event) => {
+    const onPointer = (e: PointerEvent) => {
       narratorRef.current?.unlock();
       const target = e.target as HTMLElement | null;
       if (target?.closest("[data-autopilot-control]")) return;
@@ -232,13 +238,55 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
         narratorRef.current?.stop();
       }
     };
-    window.addEventListener("pointerdown", onUserAction, { capture: true });
-    window.addEventListener("keydown", onUserAction, { capture: true });
-    return () => {
-      window.removeEventListener("pointerdown", onUserAction, { capture: true });
-      window.removeEventListener("keydown", onUserAction, { capture: true });
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+
+      narratorRef.current?.unlock();
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (autopilotRef.current?.currentStatus === "running") {
+          autopilotRef.current.pause();
+          narratorRef.current?.stop();
+        } else if (currentRoomRef.current) {
+          autopilotRef.current?.start(currentRoomRef.current.id);
+        }
+        return;
+      }
+
+      if (e.code === "KeyM") {
+        setMuted((prev) => {
+          const next = !prev;
+          narratorRef.current?.setMuted(next);
+          return next;
+        });
+        return;
+      }
+
+      if (autopilotRef.current?.currentStatus === "running") {
+        autopilotRef.current.pause();
+        narratorRef.current?.stop();
+      }
+
+      if ((e.code === "ArrowRight" || e.code === "ArrowLeft") && currentRoomRef.current && roomsWithPhoto.length > 1) {
+        const idx = roomsWithPhoto.findIndex((r) => r.id === currentRoomRef.current?.id);
+        if (idx < 0) return;
+        const delta = e.code === "ArrowRight" ? 1 : -1;
+        const nextRoom = roomsWithPhoto[(idx + delta + roomsWithPhoto.length) % roomsWithPhoto.length];
+        const direct = currentRoomRef.current.linksFrom.find((l) => l.toRoomId === nextRoom.id);
+        walkToRoomRef.current(nextRoom, direct?.x ?? 50, direct?.y ?? 50, false);
+      }
     };
-  }, []);
+
+    window.addEventListener("pointerdown", onPointer, { capture: true });
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onPointer, { capture: true });
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [roomsWithPhoto]);
 
   if (!currentRoom || !currentRoom.photoPath) {
     return (
@@ -290,11 +338,47 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if ((e.target as HTMLElement).closest("button, a")) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // Pinch-to-zoom con dos dedos
+    if (pointersRef.current.size === 2) {
+      const [a, b] = Array.from(pointersRef.current.values());
+      pinchRef.current = { dist: Math.hypot(b.x - a.x, b.y - a.y), zoom: camera.zoom };
+      dragRef.current = null;
+      setSmoothPan(false);
+      return;
+    }
+
+    // Doble toque en táctil para acercar (1.7x) o resetear (1x)
+    if (e.pointerType === "touch") {
+      const now = performance.now();
+      const prev = lastTapRef.current;
+      if (now - prev.time < 300 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 36) {
+        lastTapRef.current = { time: 0, x: 0, y: 0 };
+        setSmoothPan(true);
+        setCamera((c) => clampCamera({ ...c, zoom: c.zoom > 1.15 ? 1 : 1.7 }, baseSize, vp));
+        return;
+      }
+      lastTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+    }
+
     setSmoothPan(false);
     dragRef.current = { startX: e.clientX, startY: e.clientY, panX: camera.panX, panY: camera.panY };
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (pointersRef.current.has(e.pointerId)) {
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    if (pointersRef.current.size === 2 && pinchRef.current && pinchRef.current.dist > 10) {
+      const [a, b] = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(b.x - a.x, b.y - a.y);
+      const nextZoom = pinchRef.current.zoom * (dist / pinchRef.current.dist);
+      setCamera((prev) => clampCamera({ ...prev, zoom: nextZoom }, baseSize, vp));
+      return;
+    }
+
     const drag = dragRef.current;
     if (!drag) return;
     const next = {
@@ -305,8 +389,14 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
     setCamera(clampCamera(next, baseSize, vp));
   }
 
-  function handlePointerUp() {
-    dragRef.current = null;
+  function handlePointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size < 2) {
+      pinchRef.current = null;
+    }
+    if (pointersRef.current.size === 0) {
+      dragRef.current = null;
+    }
   }
 
   function handleWheel(e: React.WheelEvent<HTMLDivElement>) {
@@ -425,6 +515,7 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
             priority
             draggable={false}
             sizes="100vw"
+            onError={() => setBrokenRoomId(currentRoom.id)}
             style={
               autopilotStatus === "running"
                 ? { animationDuration: `${Math.max(4, tour.autopilotSeconds + 2)}s` }
@@ -432,6 +523,19 @@ export function PhotoViewer({ tour }: PhotoViewerProps) {
             }
             className={`object-cover ${autopilotStatus === "running" ? "animate-ken-burns" : ""}`}
           />
+
+          {brokenRoomId === currentRoom.id && (
+            <div className="absolute inset-0 grid place-items-center bg-slate-100 p-6 text-center">
+              <div className="max-w-xs rounded-2xl bg-white p-5 shadow-md">
+                <ImageOff className="mx-auto size-8 text-slate-400" aria-hidden />
+                <p className="mt-2 text-sm font-semibold text-slate-800">No se pudo cargar esta foto</p>
+                <p className="mt-1 text-xs text-slate-500">El archivo puede haberse borrado o estar dañado.</p>
+                <LinkButton href={`/editor/${tour.slug}`} variant="secondary" className="mt-4">
+                  Ir al editor
+                </LinkButton>
+              </div>
+            </div>
+          )}
 
           {/* Flechas ancladas al % exacto del contenedor de la foto */}
           {currentRoom.linksFrom.map((link) => {

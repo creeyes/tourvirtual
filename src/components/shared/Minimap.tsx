@@ -52,7 +52,10 @@ export function Minimap({ floorplanPath, rooms, currentRoomId, onSelectRoom }: M
               title={room.name}
               aria-label={`Ir a ${room.name}`}
               aria-current={active ? "location" : undefined}
-              onClick={() => onSelectRoom?.(room.id)}
+              onClick={() => {
+                setOpenMobile(false);
+                onSelectRoom?.(room.id);
+              }}
               style={{ left: `${room.x}%`, top: `${room.y}%` }}
               className="group absolute grid size-8 -translate-x-1/2 -translate-y-1/2 place-items-center focus-visible:outline-none"
             >

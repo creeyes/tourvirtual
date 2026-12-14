@@ -6,6 +6,7 @@ import { ArrowLeft, Check, Eye, Image as ImageIcon, Info, Map as MapIcon, MouseP
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Toast } from "@/components/ui/Toast";
 import { fileUrl } from "@/lib/fileUrl";
 import { screenToImage } from "@/lib/imageCoords";
 import type { InfoHotspot, NavLink, Room, Tour } from "@/lib/types";
@@ -31,6 +32,7 @@ interface DraggingItem {
 }
 
 export function PhotoEditor({ initialTour }: PhotoEditorProps) {
+  const [title, setTitle] = useState<string>(initialTour.title);
   const [rooms, setRooms] = useState<Room[]>(initialTour.rooms);
   const [floorplanPath, setFloorplanPath] = useState<string | null>(initialTour.floorplanPath);
   const [autopilotSeconds, setAutopilotSeconds] = useState<number>(initialTour.autopilotSeconds);
@@ -47,12 +49,22 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [uploadingText, setUploadingText] = useState<string | null>(null);
+  const [dragFileOver, setDragFileOver] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [roomToDelete, setRoomToDelete] = useState<Room | null>(null);
   const [deletingRoom, setDeletingRoom] = useState(false);
 
   const imgRef = useRef<HTMLImageElement>(null);
   const draggingRef = useRef<DraggingItem | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const saveRef = useRef<() => Promise<void>>(async () => {});
+
+  function showToast(msg: string) {
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    setToast(msg);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
+  }
 
   const selectedRoom = rooms.find((r) => r.id === selectedRoomId) ?? rooms[0] ?? null;
   const otherRooms = selectedRoom ? rooms.filter((r) => r.id !== selectedRoom.id) : [];
@@ -69,6 +81,23 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
       .catch(() => {});
     return () => {
       active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (dirty && !saving) void saveRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [dirty, saving]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
 
@@ -116,6 +145,9 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
     if (firstCreatedId && !selectedRoomId) {
       setSelectedRoomId(firstCreatedId);
     }
+    if (firstCreatedId) {
+      showToast(list.length === 1 ? "Foto subida" : `${list.length} fotos subidas`);
+    }
   }
 
   function handleRenameRoom(roomId: string, name: string) {
@@ -146,6 +178,9 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
     setRooms((prev) => prev.map((r) => (r.id === roomId ? { ...r, ...patch } : r)));
     if (patch.narrationText !== undefined || patch.autopilotNote !== undefined) {
       markDirty();
+    }
+    if (patch.narrationAudioPath) {
+      showToast("Voz IA generada");
     }
   }
 
@@ -322,8 +357,12 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
     draggingRef.current = null;
   }
 
-  /** Guarda estancias (nombres, orden, plano), flechas y puntos de info en bloque. */
+  /** Guarda título, estancias (nombres, orden, plano, voz), flechas y puntos de info en bloque. */
   async function handleSave() {
+    if (!title.trim()) {
+      setError("El título del proyecto no puede estar vacío.");
+      return;
+    }
     if (rooms.some((r) => !r.name.trim())) {
       setError("Todas las estancias deben tener un nombre.");
       return;
@@ -376,11 +415,11 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
     const resTour = await fetch(`/api/tours/${initialTour.slug}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ autopilotSeconds }),
+      body: JSON.stringify({ title: title.trim(), autopilotSeconds }),
     }).catch(() => null);
     if (!resTour?.ok) {
       setSaving(false);
-      setError("Error al guardar la configuración del Autopilot.");
+      setError("Error al guardar la configuración del proyecto.");
       return;
     }
 
@@ -421,12 +460,33 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
     }
 
     const updatedTour = (await resHotspots.json()) as Tour;
+    setTitle(updatedTour.title);
     setRooms(updatedTour.rooms);
     setFloorplanPath(updatedTour.floorplanPath);
     setSelectedLinkId(null);
     setSelectedHotspotId(null);
     setDirty(false);
     setSavedNotice(true);
+    showToast("Cambios guardados");
+  }
+
+  useEffect(() => {
+    saveRef.current = handleSave;
+  });
+
+  function handleFileDragOver(e: React.DragEvent<HTMLElement>) {
+    if (!e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    setDragFileOver(true);
+  }
+
+  function handleFileDrop(e: React.DragEvent<HTMLElement>) {
+    if (!e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    setDragFileOver(false);
+    if (tab === "photos" && e.dataTransfer.files.length > 0) {
+      void handleUploadFiles(e.dataTransfer.files);
+    }
   }
 
   const roomNameById = new Map(rooms.map((r) => [r.id, r.name]));
@@ -452,10 +512,27 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
         }
       />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-12 pt-5">
+      <main
+        onDragOver={handleFileDragOver}
+        onDragLeave={() => setDragFileOver(false)}
+        onDrop={handleFileDrop}
+        className={`mx-auto w-full max-w-6xl flex-1 px-4 pb-12 pt-5 transition-colors ${
+          dragFileOver && tab === "photos" ? "bg-brand-50/40" : ""
+        }`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-semibold tracking-tight text-slate-900">{initialTour.title}</h1>
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <input
+              type="text"
+              value={title}
+              maxLength={120}
+              aria-label="Título del proyecto"
+              onChange={(e) => {
+                setTitle(e.target.value);
+                markDirty();
+              }}
+              className="min-w-0 max-w-md flex-1 rounded-xl border border-transparent bg-transparent px-2 py-1 text-xl font-semibold tracking-tight text-slate-900 hover:border-slate-200 focus:border-brand-500 focus:bg-white focus:outline-none"
+            />
           </div>
 
           <div className="flex items-center gap-2">
@@ -672,6 +749,8 @@ export function PhotoEditor({ initialTour }: PhotoEditorProps) {
           )}
         </div>
       </main>
+
+      <Toast message={toast} />
 
       <ConfirmDialog
         open={Boolean(roomToDelete)}

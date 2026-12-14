@@ -62,7 +62,7 @@ export function AutopilotBar({
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-none fixed inset-x-3 top-16 z-20 flex justify-center sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2"
+          className="pointer-events-none fixed inset-x-3 top-28 z-20 flex justify-center sm:inset-x-auto sm:left-1/2 sm:top-16 sm:-translate-x-1/2"
         >
           <div className="max-w-md rounded-2xl bg-white/92 px-4 py-2.5 text-center shadow-lg ring-1 ring-slate-900/5 backdrop-blur">
             <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">{roomName}</p>
